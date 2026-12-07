@@ -135,7 +135,7 @@ func parseCPUInfo(path string) (model string, mhzAvg, mhzMax float64) {
 		if idx < 0 {
 			continue
 		}
-		key, val := line[:idx], strings.TrimSpace(line[idx+1:])
+		key, val := strings.TrimSpace(line[:idx]), strings.TrimSpace(line[idx+1:])
 		switch key {
 		case "model name":
 			if model == "" {
