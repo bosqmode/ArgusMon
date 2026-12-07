@@ -112,6 +112,7 @@ func (c *Collector) collectCPU() CPUStats {
 		}
 	}
 	stats.Cores = len(stats.PerCore)
+	stats.Model, stats.MhzAvg, stats.MhzMax = parseCPUInfo(c.procRoot + "/cpuinfo")
 	if la, err := os.ReadFile(c.procRoot + "/loadavg"); err == nil {
 		f := strings.Fields(string(la))
 		for i := 0; i < 3 && i < len(f); i++ {
@@ -119,6 +120,44 @@ func (c *Collector) collectCPU() CPUStats {
 		}
 	}
 	return stats
+}
+
+// parseCPUInfo extracts the model name and current per-core clocks (MHz)
+// from /proc/cpuinfo.
+func parseCPUInfo(path string) (model string, mhzAvg, mhzMax float64) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", 0, 0
+	}
+	var mhzs []float64
+	for _, line := range strings.Split(string(data), "\n") {
+		idx := strings.Index(line, ":")
+		if idx < 0 {
+			continue
+		}
+		key, val := line[:idx], strings.TrimSpace(line[idx+1:])
+		switch key {
+		case "model name":
+			if model == "" {
+				model = val
+			}
+		case "cpu MHz":
+			if v := parseFloat(val); v > 0 {
+				mhzs = append(mhzs, v)
+			}
+		}
+	}
+	if len(mhzs) > 0 {
+		sum := 0.0
+		for _, v := range mhzs {
+			sum += v
+			if v > mhzMax {
+				mhzMax = v
+			}
+		}
+		mhzAvg = sum / float64(len(mhzs))
+	}
+	return model, round1(mhzAvg), round1(mhzMax)
 }
 
 func deltaPct(prev [2]uint64, busy, total uint64) float64 {

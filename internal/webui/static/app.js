@@ -139,7 +139,15 @@ const LOAD_DESC = [
 function renderCPU(cpu) {
   $("cpu-pct").textContent = (cpu.totalPct || 0).toFixed(0) + "%";
   const la = cpu.loadAvg || [];
-  $("cpu-load").innerHTML = la.map((v, i) => {
+  const modelEl = $("cpu-model");
+  modelEl.textContent = cpu.model || "";
+  modelEl.title = cpu.model || "";
+  let html = "";
+  if (cpu.mhxAvg > 0) {
+    html += '<span class="la" title="current clock, average across cores (highest core: '
+      + cpu.mhzMax.toFixed(0) + ' MHz)"><span class="k">MHz</span> ' + cpu.mhxAvg.toFixed(0) + "</span>";
+  }
+  html += la.map((v, i) => {
     const label = LOAD_LABELS[i] || (i + 1) + "m";
     const desc = LOAD_DESC[i] || "load average";
     const cls = cpu.cores && v > cpu.cores ? "hot" : cpu.cores && v > cpu.cores * 0.75 ? "warm" : "";
@@ -147,6 +155,7 @@ function renderCPU(cpu) {
       + ' (compare with your core count: load = cores means fully busy)">'
       + '<span class="k">' + label + "</span> " + v.toFixed(2) + "</span>";
   }).join("");
+  $("cpu-load").innerHTML = html;
   drawGauge($("cpu-gauge"), cpu.totalPct || 0);
   const coresEl = $("cpu-cores");
   const per = cpu.perCore || [];

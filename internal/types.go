@@ -21,6 +21,9 @@ type CPUStats struct {
 	PerCore  []float64 `json:"perCore"`
 	LoadAvg  []float64 `json:"loadAvg"`
 	Cores    int       `json:"cores"`
+	Model    string    `json:"model"`
+	MhzAvg   float64   `json:"mhxAvg"` // average current clock across cores
+	MhzMax   float64   `json:"mhzMax"` // highest current core clock
 }
 
 type MemStats struct {

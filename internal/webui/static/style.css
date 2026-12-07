@@ -46,6 +46,11 @@ main {
 h2 { font-size: 12px; letter-spacing: 2px; color: var(--accent2); margin-bottom: 10px; }
 h2.mt { margin-top: 14px; }
 .sub { color: var(--dim); font-weight: normal; }
+#cpu-model {
+  max-width: 55%; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; display: inline-block; vertical-align: bottom;
+  margin-right: 12px; cursor: help;
+}
 #cpu-load .la { margin-right: 12px; cursor: help; }
 #cpu-load .la.warm { color: var(--warn); }
 #cpu-load .la.hot { color: var(--hot); }
