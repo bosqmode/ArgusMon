@@ -130,5 +130,7 @@ td.num, th.num { text-align: right; }
 #proc-table th[data-key]:hover { color: var(--text); }
 td.cpu.hi { color: var(--warn); }
 td.cpu.crit { color: var(--hot); }
+td.proto-tcp { color: var(--accent); }
+td.proto-udp { color: var(--warn); }
 
 footer { text-align: center; color: var(--dim); font-size: 11px; padding: 10px; }

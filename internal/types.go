@@ -14,6 +14,7 @@ type Snapshot struct {
 	GPUs      []GPU       `json:"gpus"`
 	Procs     []Proc      `json:"procs"`
 	ProcCount int         `json:"procCount"`
+	Listeners []Listener  `json:"listeners"`
 }
 
 type CPUStats struct {

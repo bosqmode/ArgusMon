@@ -14,6 +14,9 @@ zero-dependency frontend (vanilla JS + canvas charts), live updates over SSE.
 - **Network** — per-interface Rx/Tx rates
 - **Sensors** — temperatures and fan speeds from `/sys/class/hwmon`
 - **Processes** — top 30 by CPU with per-process CPU%, RSS, state, threads
+- **Listening ports** — all bound TCP (listening) / UDP sockets with owning
+  PID and process name (requires `CAP_SYS_PTRACE` in Docker to read other
+  processes' `/proc/<pid>/fd`; degrades gracefully to port-only if absent)
 
 Data source is procfs/sysfs directly (Linux only). 5 minutes of history is
 kept in memory and served to the UI for chart seeding.

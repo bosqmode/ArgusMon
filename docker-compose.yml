@@ -10,6 +10,10 @@ services:
     # Read host metrics: share host PID namespace (so /proc shows host
     # processes) and mount host procfs/sysfs read-only.
     pid: host
+    # needed to resolve socket inodes -> owning processes for the
+    # "listening ports" card (reading /proc/<pid>/fd symlinks)
+    cap_add:
+      - SYS_PTRACE
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro

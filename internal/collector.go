@@ -67,6 +67,7 @@ func (c *Collector) Collect() Snapshot {
 	snap.Fans = hwmonSensors(c.sysRoot, "fan")
 	snap.GPUs = collectGPU(c.sysRoot)
 	snap.Procs, snap.ProcCount = c.collectProcs(dt)
+	snap.Listeners = c.collectListeners()
 	return snap
 }
 
