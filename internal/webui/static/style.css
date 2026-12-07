@@ -51,9 +51,10 @@ h2.mt { margin-top: 14px; }
   white-space: nowrap; display: inline-block; vertical-align: bottom;
   margin-right: 12px; cursor: help;
 }
-#cpu-load .la { margin-right: 12px; cursor: help; }
-#cpu-load .la.warm { color: var(--warn); }
-#cpu-load .la.hot { color: var(--hot); }
+#cpu-load { margin-bottom: 8px; }
+.la { margin-right: 12px; cursor: help; }
+.la.warm { color: var(--warn); }
+.la.hot { color: var(--hot); }
 
 .big-stat { display: flex; gap: 16px; align-items: center; margin-bottom: 10px; }
 .gauge { position: relative; width: 120px; height: 120px; flex: none; }
