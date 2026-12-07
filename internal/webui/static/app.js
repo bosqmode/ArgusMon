@@ -273,13 +273,27 @@ function renderSensors(temps, fans) {
   ).join("") || '<div class="empty">no fans detected</div>';
 }
 
+// Linux process states (/proc/[pid]/stat field 3) -> [label, description]
+const PROC_STATES = {
+  R: ["run", "running or runnable (on the CPU run queue)"],
+  S: ["sleep", "interruptible sleep (waiting for an event)"],
+  D: ["disk-wait", "uninterruptible sleep (usually blocked on I/O)"],
+  Z: ["zombie", "terminated, waiting to be reaped by its parent"],
+  T: ["stop", "stopped by a job-control signal"],
+  t: ["trace", "stopped by the debugger (trace/trap)"],
+  X: ["dead", "dead process that is about to vanish"],
+  I: ["idle", "idle kernel thread"],
+};
+
 function renderProcs(procs, count) {
   $("proc-count").textContent = count + " total, top " + (procs || []).length + " by CPU";
   $("proc-body").innerHTML = (procs || []).map(p => {
     const cls = p.cpuPct >= 50 ? "crit" : p.cpuPct >= 20 ? "hi" : "";
+    const st = PROC_STATES[p.state] || [p.state, "unknown state"];
     return "<tr><td>" + p.pid + '</td><td title="' + p.name + '">' + p.name
       + '</td><td class="num cpu ' + cls + '">' + p.cpuPct.toFixed(1)
-      + '</td><td class="num">' + fmtMB(p.memMB) + "</td><td>" + p.state
+      + '</td><td class="num">' + fmtMB(p.memMB)
+      + '</td><td title="' + p.state + " — " + st[1] + '">' + st[0]
       + '</td><td class="num">' + p.threads + "</td></tr>";
   }).join("");
 }
