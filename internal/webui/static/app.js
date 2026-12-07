@@ -81,6 +81,7 @@ function drawChart(canvas, series, opts) {
   for (const s of series) {
     if (!s.data.length) continue;
     ctx.strokeStyle = s.color; ctx.lineWidth = 1.5;
+    ctx.setLineDash(s.dash ? [4, 3] : []);
     ctx.beginPath();
     s.data.forEach((v, i) => {
       const x = (i / (n - 1)) * w;
@@ -88,6 +89,7 @@ function drawChart(canvas, series, opts) {
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
+    ctx.setLineDash([]);
     if (s.fill) {
       ctx.lineTo((s.data.length - 1) / (n - 1) * w, h);
       ctx.lineTo(0, h);
@@ -99,6 +101,31 @@ function drawChart(canvas, series, opts) {
     ctx.fillStyle = "#5f6b8c"; ctx.font = "10px monospace";
     ctx.fillText(opts.label + " (max " + maxV.toFixed(0) + (opts.unit || "") + ")", 6, 12);
   }
+  if (opts.legend) drawLegend(ctx, w, series);
+}
+
+// drawLegend renders a compact top-right legend for named series.
+function drawLegend(ctx, w, series) {
+  const items = series.filter(s => s.name && s.data.length);
+  if (!items.length) return;
+  ctx.font = "10px monospace";
+  let totalW = 0;
+  const widths = items.map(s => {
+    const tw = ctx.measureText(s.name).width;
+    totalW += tw + 28;
+    return tw;
+  });
+  let x = w - totalW - 4;
+  const y = 10;
+  items.forEach((s, i) => {
+    ctx.strokeStyle = s.color;
+    ctx.setLineDash(s.dash ? [4, 3] : []);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 14, y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = s.color;
+    ctx.fillText(s.name, x + 18, y + 3);
+    x += widths[i] + 28;
+  });
 }
 
 function drawGauge(canvas, pct) {
@@ -170,13 +197,17 @@ function renderGPU(gpus) {
         + "</div></div>";
     }).join("");
   }
-  const g0 = (gpus || [])[0];
+  // one solid line (util) + one dashed line (vram %) per GPU, colored by index
   const series = [];
-  if (g0 && gpuHist[g0.index]) {
-    series.push({ data: gpuHist[g0.index].util, color: "#00e8c6", fill: "rgba(0,232,198,0.08)" });
-    series.push({ data: gpuHist[g0.index].mem, color: "#3daee9" });
-  }
-  drawChart($("gpu-chart"), series, { max: 100, unit: "%", label: g0 ? "GPU0 util / vram %" : "GPU %" });
+  (gpus || []).forEach((g, i) => {
+    const h = gpuHist[g.index];
+    if (!h) return;
+    const color = PALETTE[i % PALETTE.length];
+    const label = "GPU" + g.index;
+    series.push({ data: h.util, color, name: label + " util" });
+    series.push({ data: h.mem, color, dash: true, name: label + " vram" });
+  });
+  drawChart($("gpu-chart"), series, { max: 100, unit: "%", label: "GPU util / vram %", legend: series.length > 0 });
 }
 
 const PALETTE = ["#00e8c6", "#f07178", "#ffcc66", "#3daee9", "#c3a6ff", "#8bd64c"];
