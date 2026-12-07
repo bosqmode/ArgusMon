@@ -108,6 +108,8 @@ table { width: 100%; border-collapse: collapse; font-size: 12px; }
 th { text-align: left; color: var(--dim); font-weight: normal; padding: 4px 8px; border-bottom: 1px solid var(--border); }
 td { padding: 3px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
 td.num, th.num { text-align: right; }
+#proc-table th[data-key] { cursor: pointer; user-select: none; }
+#proc-table th[data-key]:hover { color: var(--text); }
 td.cpu.hi { color: var(--warn); }
 td.cpu.crit { color: var(--hot); }
 

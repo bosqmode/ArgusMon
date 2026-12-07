@@ -285,9 +285,42 @@ const PROC_STATES = {
   I: ["idle", "idle kernel thread"],
 };
 
+let procSortKey = "cpuPct", procSortDesc = true;
+
+function initProcSort() {
+  document.querySelectorAll("#proc-table th[data-key]").forEach(th => {
+    th.addEventListener("click", () => {
+      const key = th.dataset.key;
+      if (procSortKey === key) {
+        procSortDesc = !procSortDesc;
+      } else {
+        procSortKey = key;
+        // numeric columns default to descending, text columns ascending
+        procSortDesc = key !== "name" && key !== "state";
+      }
+      if (lastSnap) renderProcs(lastSnap.procs, lastSnap.procCount);
+    });
+  });
+}
+
+function renderProcHeaders() {
+  document.querySelectorAll("#proc-table th[data-key]").forEach(th => {
+    if (!th.dataset.label) th.dataset.label = th.textContent.trim();
+    th.textContent = th.dataset.key === procSortKey
+      ? th.dataset.label + (procSortDesc ? " ▼" : " ▲")
+      : th.dataset.label;
+  });
+}
+
 function renderProcs(procs, count) {
-  $("proc-count").textContent = count + " total, top " + (procs || []).length + " by CPU";
-  $("proc-body").innerHTML = (procs || []).map(p => {
+  renderProcHeaders();
+  $("proc-count").textContent = count + " total, showing top " + (procs || []).length;
+  const sorted = (procs || []).slice().sort((a, b) => {
+    const va = a[procSortKey], vb = b[procSortKey];
+    const c = typeof va === "string" ? va.localeCompare(vb) : va - vb;
+    return procSortDesc ? -c : c;
+  });
+  $("proc-body").innerHTML = sorted.map(p => {
     const cls = p.cpuPct >= 50 ? "crit" : p.cpuPct >= 20 ? "hi" : "";
     const st = PROC_STATES[p.state] || [p.state, "unknown state"];
     return "<tr><td>" + p.pid + '</td><td title="' + p.name + '">' + p.name
@@ -333,5 +366,6 @@ async function seedHistory() {
   } catch (e) { console.error("history seed failed", e); }
 }
 
+initProcSort();
 seedHistory().then(connect);
 window.addEventListener("resize", () => { if (lastSnap) render(lastSnap); });

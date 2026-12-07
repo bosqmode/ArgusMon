@@ -70,7 +70,14 @@
         <col style="width:12%">
         <col style="width:8%">
       </colgroup>
-      <thead><tr><th>PID</th><th>Name</th><th class="num">CPU %</th><th class="num">MEM</th><th>State</th><th class="num">Threads</th></tr></thead>
+      <thead><tr>
+        <th data-key="pid">PID</th>
+        <th data-key="name">Name</th>
+        <th data-key="cpuPct" class="num">CPU %</th>
+        <th data-key="memMB" class="num">MEM</th>
+        <th data-key="state">State</th>
+        <th data-key="threads" class="num">Threads</th>
+      </tr></thead>
       <tbody id="proc-body"></tbody>
     </table>
   </section>
