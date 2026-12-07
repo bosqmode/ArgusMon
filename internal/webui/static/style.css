@@ -28,6 +28,15 @@ header {
 h1 { font-size: 16px; letter-spacing: 2px; color: var(--accent); }
 h1 span { color: var(--dim); }
 .head-right { display: flex; gap: 16px; color: var(--dim); font-size: 12px; align-items: center; }
+.interval-ctl { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); }
+.interval-ctl .k { font-size: 11px; }
+.interval-ctl select, .interval-ctl input {
+  background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 3px; padding: 2px 6px; font: inherit; font-size: 12px;
+}
+.interval-ctl input { width: 86px; }
+.interval-ctl select:focus, .interval-ctl input:focus { outline: 1px solid var(--accent); }
+
 .conn { padding: 2px 8px; border-radius: 3px; }
 .conn.on { color: var(--accent); border: 1px solid var(--accent); }
 .conn.off { color: var(--hot); border: 1px solid var(--hot); }

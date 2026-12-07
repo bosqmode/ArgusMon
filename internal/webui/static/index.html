@@ -11,6 +11,23 @@
 <header>
   <h1>ARGUS<span>MONITOR</span></h1>
   <div class="head-right">
+    <label class="interval-ctl" title="snapshot update interval (500 ms – 1 h)">
+      <span class="k">update</span>
+      <select id="interval-presets" title="preset intervals">
+        <option value="500">500ms</option>
+        <option value="1000" selected>1s</option>
+        <option value="2000">2s</option>
+        <option value="5000">5s</option>
+        <option value="10000">10s</option>
+        <option value="30000">30s</option>
+        <option value="60000">1m</option>
+        <option value="300000">5m</option>
+        <option value="900000">15m</option>
+        <option value="3600000">1h</option>
+      </select>
+      <input type="number" id="interval-input" min="500" max="3600000" step="100" value="1000" title="custom interval in milliseconds">
+      <span class="k">ms</span>
+    </label>
     <span id="hostname"></span>
     <span id="uptime"></span>
     <span id="conn" class="conn off">disconnected</span>

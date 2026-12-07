@@ -26,6 +26,8 @@ kept in memory and served to the UI for chart seeding.
 | `GET /api/stream`| SSE stream, one JSON snapshot per second     |
 | `GET /api/history`| Buffered snapshots (oldest first)           |
 | `GET /api/snapshot`| Latest snapshot                            |
+| `GET /api/config` | Current sample interval + bounds            |
+| `POST /api/interval`| Set sample interval (`{"intervalMs":N}` or `?ms=N`, clamped 500ms–1h) |
 
 ## Run natively (Linux)
 

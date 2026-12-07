@@ -25,7 +25,8 @@ func main() {
 
 	c := internal.NewCollector(*procRoot, *sysRoot, *hostnameFile, *hostRoot)
 	hub := internal.NewHub(*historySec)
-	srv := internal.NewServer(hub)
+	sampler := internal.NewSampler(c, hub, *interval)
+	srv := internal.NewServer(hub, sampler)
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
@@ -33,16 +34,8 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	// sampler loop
-	go func() {
-		t := time.NewTicker(*interval)
-		defer t.Stop()
-		// first sample immediately so the UI has data right away
-		hub.Push(c.Collect())
-		for range t.C {
-			hub.Push(c.Collect())
-		}
-	}()
+	// first sample happens immediately inside Run() so the UI has data right away
+	go sampler.Run()
 
 	go func() {
 		log.Printf("argusmon listening on %s", *addr)

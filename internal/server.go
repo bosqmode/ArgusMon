@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -14,11 +15,12 @@ import (
 var staticFS embed.FS
 
 type Server struct {
-	hub *Hub
+	hub     *Hub
+	sampler *Sampler
 }
 
-func NewServer(hub *Hub) *Server {
-	return &Server{hub: hub}
+func NewServer(hub *Hub, sampler *Sampler) *Server {
+	return &Server{hub: hub, sampler: sampler}
 }
 
 func (s *Server) Routes() http.Handler {
@@ -26,6 +28,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/stream", s.handleStream)
 	mux.HandleFunc("/api/history", s.handleHistory)
 	mux.HandleFunc("/api/snapshot", s.handleSnapshot)
+	mux.HandleFunc("/api/config", s.handleConfig)
+	mux.HandleFunc("/api/interval", s.handleInterval)
 
 	sub, err := fs.Sub(staticFS, "webui/static")
 	if err != nil {
@@ -89,6 +93,40 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
+}
+
+func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]any{
+		"intervalMs":    s.sampler.Interval().Milliseconds(),
+		"minIntervalMs": MinInterval.Milliseconds(),
+		"maxIntervalMs": MaxInterval.Milliseconds(),
+	})
+}
+
+// handleInterval changes the sample interval at runtime.
+// Accepts JSON {"intervalMs": N} or query ?ms=N; clamped to [500ms, 1h].
+func (s *Server) handleInterval(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		IntervalMs int64 `json:"intervalMs"`
+	}
+	ms := req.IntervalMs
+	if err := json.NewDecoder(r.Body).Decode(&req); err == nil && req.IntervalMs > 0 {
+		ms = req.IntervalMs
+	} else if q := r.URL.Query().Get("ms"); q != "" {
+		if v, err := strconv.ParseInt(q, 10, 64); err == nil {
+			ms = v
+		}
+	}
+	if ms <= 0 {
+		http.Error(w, "intervalMs must be positive", http.StatusBadRequest)
+		return
+	}
+	eff := s.sampler.SetInterval(time.Duration(ms) * time.Millisecond)
+	writeJSON(w, map[string]any{"intervalMs": eff.Milliseconds()})
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

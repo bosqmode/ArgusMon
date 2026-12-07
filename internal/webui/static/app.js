@@ -385,6 +385,40 @@ async function seedHistory() {
   } catch (e) { console.error("history seed failed", e); }
 }
 
+// ---------- update-interval control ----------
+const MIN_MS = 500, MAX_MS = 3600000;
+
+function applyInterval(ms) {
+  ms = Math.round(Number(ms));
+  if (!isFinite(ms) || ms <= 0) return;
+  ms = Math.max(MIN_MS, Math.min(MAX_MS, ms));
+  $("interval-input").value = ms;
+  fetch("/api/interval", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ intervalMs: ms }),
+  })
+    .then(r => r.json())
+    .then(d => { $("interval-input").value = d.intervalMs; }) // show server-clamped value
+    .catch(() => {});
+}
+
+function initIntervalCtl() {
+  const input = $("interval-input"), presets = $("interval-presets");
+  input.addEventListener("change", () => applyInterval(input.value));
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); applyInterval(input.value); input.blur(); }
+  });
+  presets.addEventListener("change", () => { input.value = presets.value; applyInterval(presets.value); });
+  // reflect the server's current interval on load
+  fetch("/api/config").then(r => r.json()).then(d => {
+    if (!d || !d.intervalMs) return;
+    input.value = d.intervalMs;
+    [...presets.options].forEach(o => { o.selected = Number(o.value) === d.intervalMs; });
+  }).catch(() => {});
+}
+
 initProcSort();
+initIntervalCtl();
 seedHistory().then(connect);
 window.addEventListener("resize", () => { if (lastSnap) render(lastSnap); });
