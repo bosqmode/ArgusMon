@@ -4,6 +4,7 @@
 const MAX_POINTS = 300;
 const hist = { time: [], cpu: [], mem: [], swap: [], netRx: {}, netTx: {}, diskW: {} };
 const gpuHist = {}; // gpuIndex -> {util: [], mem: []}
+const tempHist = {}; // "chip|sensor" -> [°C]
 
 function trim(a) { if (a.length > MAX_POINTS) a.splice(0, a.length - MAX_POINTS); }
 
@@ -24,10 +25,15 @@ function pushHist(snap) {
   (snap.disks || []).forEach(d => {
     (hist.diskW[d.name] = hist.diskW[d.name] || []).push((d.writeMBs || 0) * 1e6);
   });
+  (snap.temps || []).forEach(t => {
+    const key = t.chip + "|" + t.name;
+    (tempHist[key] = tempHist[key] || []).push(t.value);
+  });
   trim(hist.time); trim(hist.cpu); trim(hist.mem); trim(hist.swap);
   for (const m in hist.netRx) trim(hist.netRx[m]);
   for (const m in hist.netTx) trim(hist.netTx[m]);
   for (const m in hist.diskW) trim(hist.diskW[m]);
+  for (const m in tempHist) trim(tempHist[m]);
   for (const gi in gpuHist) { trim(gpuHist[gi].util); trim(gpuHist[gi].mem); }
 }
 
@@ -81,8 +87,16 @@ function drawChart(canvas, series, opts) {
   }
   let maxV = opts.max || 0;
   for (const s of series) for (const v of s.data) if (v > maxV) maxV = v;
-  if (maxV <= 0) maxV = 1;
-  maxV *= 1.1;
+  let minV = 0;
+  if (opts.autoMin) {
+    // zoom into the data range instead of starting at zero (e.g. temperatures)
+    minV = Infinity;
+    for (const s of series) for (const v of s.data) if (v < minV) minV = v;
+    if (!isFinite(minV)) minV = 0;
+    minV = Math.max(0, minV - 5);
+  }
+  if (maxV <= minV) maxV = minV + 1;
+  maxV *= 1.05;
 
   const n = Math.max(2, ...series.map(s => s.data.length));
   for (const s of series) {
@@ -92,7 +106,7 @@ function drawChart(canvas, series, opts) {
     ctx.beginPath();
     s.data.forEach((v, i) => {
       const x = (i / (n - 1)) * w;
-      const y = bottom - (v / maxV) * (bottom - top);
+      const y = bottom - ((v - minV) / (maxV - minV)) * (bottom - top);
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
@@ -250,7 +264,10 @@ function renderGPU(gpus) {
   });
 }
 
-const PALETTE = ["#00e8c6", "#f07178", "#ffcc66", "#3daee9", "#c3a6ff", "#8bd64c"];
+const PALETTE = [
+  "#00e8c6", "#f07178", "#ffcc66", "#3daee9", "#c3a6ff", "#8bd64c",
+  "#ff9e64", "#f7768e", "#7dcfff", "#9ece6a", "#e0af68", "#bb9af7",
+];
 
 function renderNet(net) {
   $("net-ifaces").innerHTML = (net || []).map(n =>
@@ -281,11 +298,22 @@ function renderDisk(disks) {
 }
 
 function renderSensors(temps, fans) {
-  $("temp-list").innerHTML = (temps || []).map(s => {
+  temps = temps || [];
+  // color per sensor position; the swatch next to each row matches its chart line
+  const colors = temps.map((_, i) => PALETTE[i % PALETTE.length]);
+  $("temp-list").innerHTML = temps.map((s, i) => {
     const cls = s.value >= 80 ? "hot" : s.value >= 65 ? "warm" : "";
-    return '<div class="sensor-row"><span>' + s.name + ' <span class="chip">[' + s.chip + "]</span></span>"
+    return '<div class="sensor-row"><span><span class="swatch" style="background:' + colors[i]
+      + '"></span>' + s.name + ' <span class="chip">[' + s.chip + "]</span></span>"
       + '<span class="val ' + cls + '">' + s.value.toFixed(1) + " " + s.unit + "</span></div>";
   }).join("") || '<div class="empty">no temperature sensors</div>';
+
+  const series = temps.map((s, i) => ({
+    data: tempHist[s.chip + "|" + s.name] || [],
+    color: colors[i],
+    name: s.name,
+  }));
+  drawChart($("temp-chart"), series, { unit: "°C", label: "temperatures", autoMin: true });
   $("fan-list").innerHTML = (fans || []).map(s =>
     '<div class="sensor-row"><span>' + s.name + ' <span class="chip">[' + s.chip + "]</span></span>"
     + '<span class="val">' + s.value.toFixed(0) + " " + s.unit + "</span></div>"

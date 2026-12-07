@@ -117,6 +117,7 @@ h2.mt { margin-top: 14px; }
 .disk-head .io { color: var(--dim); }
 
 .sensor-row { display: flex; justify-content: space-between; padding: 3px 0; font-size: 12px; border-bottom: 1px dashed var(--border); }
+.sensor-row .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 7px; flex: none; }
 .sensor-row .chip { color: var(--dim); }
 .sensor-row .val.warm { color: var(--warn); }
 .sensor-row .val.hot { color: var(--hot); }
