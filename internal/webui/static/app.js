@@ -8,6 +8,15 @@ const tempHist = {}; // "chip|sensor" -> [°C]
 
 function trim(a) { if (a.length > MAX_POINTS) a.splice(0, a.length - MAX_POINTS); }
 
+// Escape a value for safe interpolation into HTML (text or quoted attributes).
+// All server data (process names, mount points, hwmon labels, iface names,
+// GPU names, socket addresses...) must pass through this before innerHTML.
+function esc(v) {
+  return String(v == null ? "" : v).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
 function pushHist(snap) {
   hist.time.push(snap.time);
   hist.cpu.push(snap.cpu.totalPct);
@@ -231,10 +240,10 @@ function renderGPU(gpus) {
     if (!sec) {
       sec = document.createElement("section");
       sec.className = "panel";
-      sec.innerHTML = '<h2>GPU' + g.index + ' <span class="sub" id="gpu-title-' + g.index + '"></span></h2>'
-        + '<div class="gpu-metrics" id="gpu-metrics-' + g.index + '"></div>'
-        + '<div class="legend" id="gpu-legend-' + g.index + '"></div>'
-        + '<canvas class="chart" id="gpu-chart-' + g.index + '" height="90"></canvas>';
+      sec.innerHTML = '<h2>GPU' + esc(g.index) + ' <span class="sub" id="gpu-title-' + esc(g.index) + '"></span></h2>'
+        + '<div class="gpu-metrics" id="gpu-metrics-' + esc(g.index) + '"></div>'
+        + '<div class="legend" id="gpu-legend-' + esc(g.index) + '"></div>'
+        + '<canvas class="chart" id="gpu-chart-' + esc(g.index) + '" height="90"></canvas>';
       fallback.after(sec);
       gpuSections[g.index] = sec;
     }
@@ -271,7 +280,7 @@ const PALETTE = [
 
 function renderNet(net) {
   $("net-ifaces").innerHTML = (net || []).map(n =>
-    '<div class="net-row"><span>' + n.name + '</span><span><span class="rx">▼ ' + fmtBytes(n.rxPS)
+    '<div class="net-row"><span>' + esc(n.name) + '</span><span><span class="rx">▼ ' + fmtBytes(n.rxPS)
     + '</span> &nbsp; <span class="tx">▲ ' + fmtBytes(n.txPS) + "</span></span></div>"
   ).join("") || '<div class="empty">no interfaces</div>';
   // rx/tx color pairs matching the ▼/▲ colors in the interface list;
@@ -289,9 +298,9 @@ function renderNet(net) {
 function renderDisk(disks) {
   $("disk-list").innerHTML = (disks || []).map(d =>
     '<div class="disk-row"><div class="disk-head">'
-    + '<span class="name">' + d.mount + " <span class=\"k\">(" + d.name + ", " + d.fsType + ")</span></span>"
+    + '<span class="name">' + esc(d.mount) + " <span class=\"k\">(" + esc(d.name) + ", " + esc(d.fsType) + ")</span></span>"
     + '<span class="io" title="approximate write rate, derived from the used-space delta between samples">▲ ' + fmtBytes((d.writeMBs || 0) * 1e6) + "</span></div>"
-    + '<div class="bar"><div class="bar-fill" style="width:' + d.usedPct + '%"></div></div>'
+    + '<div class="bar"><div class="bar-fill" style="width:' + esc(d.usedPct) + '%"></div></div>'
     + '<div style="color:var(--dim)">' + fmtMB(d.usedGB * 1024) + " / " + fmtMB(d.sizeGB * 1024) + " (" + d.usedPct + "%)</div>"
     + "</div>").join("") || '<div class="empty">no disks</div>';
   const series = [];
@@ -308,7 +317,7 @@ function renderSensors(temps, fans) {
   $("temp-list").innerHTML = temps.map((s, i) => {
     const cls = s.value >= 80 ? "hot" : s.value >= 65 ? "warm" : "";
     return '<div class="sensor-row"><span><span class="swatch" style="background:' + colors[i]
-      + '"></span>' + s.name + ' <span class="chip">[' + s.chip + "]</span></span>"
+      + '"></span>' + esc(s.name) + ' <span class="chip">[' + esc(s.chip) + "]</span></span>"
       + '<span class="val ' + cls + '">' + s.value.toFixed(1) + " " + s.unit + "</span></div>";
   }).join("") || '<div class="empty">no temperature sensors</div>';
 
@@ -319,7 +328,7 @@ function renderSensors(temps, fans) {
   }));
   drawChart($("temp-chart"), series, { unit: "°C", label: "temperatures", autoMin: true });
   $("fan-list").innerHTML = (fans || []).map(s =>
-    '<div class="sensor-row"><span>' + s.name + ' <span class="chip">[' + s.chip + "]</span></span>"
+    '<div class="sensor-row"><span>' + esc(s.name) + ' <span class="chip">[' + esc(s.chip) + "]</span></span>"
     + '<span class="val">' + s.value.toFixed(0) + " " + s.unit + "</span></div>"
   ).join("") || '<div class="empty">no fans detected</div>';
 }
@@ -374,11 +383,11 @@ function renderProcs(procs, count) {
   $("proc-body").innerHTML = sorted.map(p => {
     const cls = p.cpuPct >= 50 ? "crit" : p.cpuPct >= 20 ? "hi" : "";
     const st = PROC_STATES[p.state] || [p.state, "unknown state"];
-    return "<tr><td>" + p.pid + '</td><td title="' + p.name + '">' + p.name
+    return "<tr><td>" + esc(p.pid) + '</td><td title="' + esc(p.name) + '">' + esc(p.name)
       + '</td><td class="num cpu ' + cls + '">' + p.cpuPct.toFixed(1)
       + '</td><td class="num">' + fmtMB(p.memMB)
-      + '</td><td title="' + p.state + " — " + st[1] + '">' + st[0]
-      + '</td><td class="num">' + p.threads + "</td></tr>";
+      + '</td><td title="' + esc(p.state) + " — " + esc(st[1]) + '">' + esc(st[0])
+      + '</td><td class="num">' + esc(p.threads) + "</td></tr>";
   }).join("");
 }
 
@@ -403,11 +412,11 @@ function renderPorts(listeners) {
   $("port-count").textContent = (listeners || []).length + " bound sockets (tcp: listening, udp: bound)";
   $("port-body").innerHTML = (listeners || []).map(l => {
     const protoCls = l.proto === "tcp" ? "proto-tcp" : "proto-udp";
-    const proc = l.proc || '<span style="color:var(--dim)">unknown</span>';
-    return `<tr><td class="${protoCls}">${l.proto.toUpperCase()}</td><td>${l.address}</td>`
+    const proc = esc(l.proc) || '<span style="color:var(--dim)">unknown</span>';
+    return `<tr><td class="${protoCls}">${esc(l.proto).toUpperCase()}</td><td>${esc(l.address)}</td>`
       + `<td>${l.pid || "-"}</td>`
-      + `<td title="${l.proc || ""}">${proc}</td>`
-      + `<td class="num">${l.port}</td></tr>`;
+      + `<td title="${esc(l.proc)}">${proc}</td>`
+      + `<td class="num">${esc(l.port)}</td></tr>`;
   }).join("") || '<tr><td colspan="5" class="empty">no listening sockets found</td></tr>';
 }
 

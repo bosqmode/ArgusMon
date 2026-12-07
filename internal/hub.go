@@ -69,6 +69,12 @@ func (h *Hub) Latest() (Snapshot, bool) {
 }
 
 // Subscribe registers a client channel; the returned cancel func removes it.
+// NOTE: the cancel func deliberately does NOT close the channel. Push copies
+// the subscriber list before sending, so a channel closed here could still
+// receive a send from an in-flight Push — a send on a closed channel panics
+// and would take down the sampler goroutine. The channel is simply dropped
+// from the map and garbage-collected; handleStream exits via its request
+// context instead.
 func (h *Hub) Subscribe() (<-chan []byte, func()) {
 	ch := make(chan []byte, 8)
 	h.subMu.Lock()
@@ -78,6 +84,5 @@ func (h *Hub) Subscribe() (<-chan []byte, func()) {
 		h.subMu.Lock()
 		delete(h.subs, ch)
 		h.subMu.Unlock()
-		close(ch)
 	}
 }

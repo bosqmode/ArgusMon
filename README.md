@@ -41,6 +41,44 @@ Data source is procfs/sysfs directly (Linux only).
 | `GET /api/config`   | Current sample interval + bounds                     |
 | `POST /api/interval`| Set sample interval (`{"intervalMs":N}` or `?ms=N`, clamped 500ms–1h) |
 
+## Security notes
+
+**This dashboard has no authentication. It is designed for trusted LANs
+only — never expose it to untrusted networks or the internet.**
+
+- **Information exposure**: every endpoint serves host reconnaissance data
+  (process list, listening ports with owning PIDs/process names, hostname,
+  mount points, sensors) to anyone who can reach the port. The server binds
+  to all interfaces by default (`-addr :8081`); with the compose file
+  (host networking) it listens directly on the host. Use a firewall,
+  `-addr 127.0.0.1:8081` (behind a reverse proxy), or a LAN-only network if
+  you need to restrict access. There is no TLS.
+- **State mutation without CSRF protection**: `POST /api/interval` also
+  accepts `?ms=N`, which a cross-origin `<form>` can trigger without a CORS
+  preflight — any website a dashboard user visits can change the sampling
+  interval. The interval is clamped to [500ms, 1h], so the worst case is a
+  mild nuisance, but don't rely on it.
+- **The Docker setup is privileged by design**: `pid: host`,
+  `CAP_SYS_PTRACE`, host networking, and a read-only bind mount of the host
+  root mean the container can read the entire host filesystem and inspect
+  (and technically signal) host processes. The process also runs as root
+  inside the container (the Dockerfile sets no `USER`). Any code-execution
+  bug in argusmon would therefore be equivalent to host compromise — treat
+  the container as you would a root shell on the host.
+- **Untrusted-looking data is escaped**: process names, mount points, hwmon
+  sensor labels, interface names, GPU names and socket addresses come from
+  host sources and are HTML-escaped (`esc()` in `app.js`) before being
+  inserted into the DOM, so a malicious local process name cannot inject
+  markup/script into the dashboard.
+- **No shell execution**: the only external program ever run is
+  `nvidia-smi`, located via a fixed whitelist of paths (plus `PATH` lookup),
+  invoked with `exec.CommandContext` and a 3s timeout — no shell, no
+  user-controlled arguments.
+- **Resource limits**: SSE subscribers are capped implicitly (a channel
+  buffer of 8 per client, non-blocking fan-out drops data for slow clients),
+  but there is no limit on the *number* of concurrent SSE connections; each
+  holds a goroutine. All state is in-memory — nothing is persisted to disk.
+
 ## Run natively (Linux)
 
 ```sh
