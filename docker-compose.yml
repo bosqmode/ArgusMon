@@ -1,0 +1,15 @@
+services:
+  argusmon:
+    build: .
+    container_name: argusmon
+    ports:
+      - "8080:8080"
+    # Read host metrics: share host PID namespace (so /proc shows host
+    # processes) and mount host procfs/sysfs read-only.
+    pid: host
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /etc/hostname:/host/hostname:ro
+    command: ["--proc", "/host/proc", "--sys", "/host/sys", "--hostname-file", "/host/hostname"]
+    restart: unless-stopped

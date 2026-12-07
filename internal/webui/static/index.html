@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Argus Monitor</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📡</text></svg>">
+</head>
+<body>
+<header>
+  <h1>ARGUS<span>MONITOR</span></h1>
+  <div class="head-right">
+    <span id="hostname"></span>
+    <span id="uptime"></span>
+    <span id="conn" class="conn off">disconnected</span>
+  </div>
+</header>
+
+<main>
+  <section class="panel" id="cpu-panel">
+    <h2>CPU <span class="sub" id="cpu-load"></span></h2>
+    <div class="big-stat">
+      <div class="gauge"><canvas id="cpu-gauge" width="120" height="120"></canvas><div class="gauge-label" id="cpu-pct">--</div></div>
+      <div class="cores" id="cpu-cores"></div>
+    </div>
+    <canvas class="chart" id="cpu-chart" height="90"></canvas>
+  </section>
+
+  <section class="panel" id="mem-panel">
+    <h2>MEMORY</h2>
+    <div class="bar-row"><span class="bar-label">RAM</span><div class="bar"><div class="bar-fill" id="ram-fill"></div></div><span class="bar-val" id="ram-val"></span></div>
+    <div class="bar-row"><span class="bar-label">Swap</span><div class="bar"><div class="bar-fill swap" id="swap-fill"></div></div><span class="bar-val" id="swap-val"></span></div>
+    <canvas class="chart" id="mem-chart" height="90"></canvas>
+  </section>
+
+  <section class="panel" id="gpu-panel">
+    <h2>GPU</h2>
+    <div id="gpu-list" class="gpu-list"><div class="empty">no GPU detected</div></div>
+    <canvas class="chart" id="gpu-chart" height="90"></canvas>
+  </section>
+
+  <section class="panel" id="net-panel">
+    <h2>NETWORK</h2>
+    <div id="net-ifaces"></div>
+    <canvas class="chart" id="net-chart" height="90"></canvas>
+  </section>
+
+  <section class="panel wide" id="disk-panel">
+    <h2>DISK</h2>
+    <div id="disk-list"></div>
+    <canvas class="chart" id="disk-chart" height="90"></canvas>
+  </section>
+
+  <section class="panel" id="sensor-panel">
+    <h2>SENSORS</h2>
+    <div id="temp-list"></div>
+    <h2 class="mt">FANS</h2>
+    <div id="fan-list"></div>
+  </section>
+
+  <section class="panel wide" id="proc-panel">
+    <h2>PROCESSES <span class="sub" id="proc-count"></span></h2>
+    <table id="proc-table">
+      <thead><tr><th>PID</th><th>Name</th><th class="num">CPU %</th><th class="num">MEM</th><th>State</th><th class="num">Threads</th></tr></thead>
+      <tbody id="proc-body"></tbody>
+    </table>
+  </section>
+</main>
+
+<footer>argusmon · <span id="fps"></span></footer>
+<script src="app.js"></script>
+</body>
+</html>

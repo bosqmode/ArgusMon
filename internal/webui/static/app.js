@@ -1,0 +1,272 @@
+"use strict";
+
+// ---------- history buffers (client-side, seeded from /api/history) ----------
+const MAX_POINTS = 300;
+const hist = { time: [], cpu: [], mem: [], swap: [], netRx: {}, netTx: {}, diskR: {}, diskW: {} };
+const gpuHist = {}; // gpuIndex -> {util: [], mem: []}
+
+function trim(a) { if (a.length > MAX_POINTS) a.splice(0, a.length - MAX_POINTS); }
+
+function pushHist(snap) {
+  hist.time.push(snap.time);
+  hist.cpu.push(snap.cpu.totalPct);
+  hist.mem.push(snap.mem.totalMB ? (snap.mem.usedMB / snap.mem.totalMB) * 100 : 0);
+  hist.swap.push(snap.mem.swapTotalMB ? (snap.mem.swapUsedMB / snap.mem.swapTotalMB) * 100 : 0);
+  (snap.gpus || []).forEach(g => {
+    if (!gpuHist[g.index]) gpuHist[g.index] = { util: [], mem: [] };
+    gpuHist[g.index].util.push(g.utilPct);
+    gpuHist[g.index].mem.push(g.memUtilPct);
+  });
+  (snap.net || []).forEach(n => {
+    (hist.netRx[n.name] = hist.netRx[n.name] || []).push(n.rxPS);
+    (hist.netTx[n.name] = hist.netTx[n.name] || []).push(n.txPS);
+  });
+  (snap.disks || []).forEach(d => {
+    (hist.diskR[d.name] = hist.diskR[d.name] || []).push(d.readBps);
+    (hist.diskW[d.name] = hist.diskW[d.name] || []).push(d.writeBps);
+  });
+  trim(hist.time); trim(hist.cpu); trim(hist.mem); trim(hist.swap);
+  for (const m in hist.netRx) trim(hist.netRx[m]);
+  for (const m in hist.netTx) trim(hist.netTx[m]);
+  for (const m in hist.diskR) trim(hist.diskR[m]);
+  for (const m in hist.diskW) trim(hist.diskW[m]);
+  for (const gi in gpuHist) { trim(gpuHist[gi].util); trim(gpuHist[gi].mem); }
+}
+
+// ---------- formatters ----------
+function fmtBytes(bps) {
+  if (bps == null) return "--";
+  const u = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let i = 0, v = Math.abs(bps);
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return (bps < 0 ? "-" : "") + v.toFixed(v >= 100 ? 0 : 1) + " " + u[i] + "/s";
+}
+function fmtMB(mb) {
+  if (mb == null) return "--";
+  if (mb >= 1024) return (mb / 1024).toFixed(2) + " GiB";
+  return mb.toFixed(0) + " MiB";
+}
+function fmtUptime(sec) {
+  sec = Math.floor(sec);
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+  return (d ? d + "d " : "") + h + "h " + m + "m";
+}
+const $ = id => document.getElementById(id);
+
+// ---------- charts ----------
+function drawChart(canvas, series, opts) {
+  opts = opts || {};
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || canvas.parentElement.clientWidth || 300;
+  const h = parseInt(canvas.getAttribute("height"));
+  if (canvas.width !== Math.round(w * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    canvas.style.height = h + "px";
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.strokeStyle = "#232b3d"; ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    const y = (h / 4) * i;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  let maxV = opts.max || 0;
+  for (const s of series) for (const v of s.data) if (v > maxV) maxV = v;
+  if (maxV <= 0) maxV = 1;
+  maxV *= 1.1;
+
+  const n = Math.max(2, ...series.map(s => s.data.length));
+  for (const s of series) {
+    if (!s.data.length) continue;
+    ctx.strokeStyle = s.color; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    s.data.forEach((v, i) => {
+      const x = (i / (n - 1)) * w;
+      const y = h - (v / maxV) * (h - 4) - 2;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    if (s.fill) {
+      ctx.lineTo((s.data.length - 1) / (n - 1) * w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fillStyle = s.fill; ctx.fill();
+    }
+  }
+  if (opts.label) {
+    ctx.fillStyle = "#5f6b8c"; ctx.font = "10px monospace";
+    ctx.fillText(opts.label + " (max " + maxV.toFixed(0) + (opts.unit || "") + ")", 6, 12);
+  }
+}
+
+function drawGauge(canvas, pct) {
+  const dpr = window.devicePixelRatio || 1;
+  const s = 120;
+  if (canvas.width !== s * dpr) { canvas.width = s * dpr; canvas.height = s * dpr; }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, s, s);
+  ctx.lineWidth = 10; ctx.lineCap = "round";
+  ctx.strokeStyle = "#1a2030";
+  ctx.beginPath(); ctx.arc(s / 2, s / 2, s / 2 - 8, 0.75 * Math.PI, 2.25 * Math.PI); ctx.stroke();
+  ctx.strokeStyle = pct > 85 ? "#ff6666" : pct > 60 ? "#ffcc66" : "#00e8c6";
+  ctx.beginPath();
+  ctx.arc(s / 2, s / 2, s / 2 - 8, 0.75 * Math.PI, 0.75 * Math.PI + 1.5 * Math.PI * pct / 100);
+  ctx.stroke();
+}
+
+// ---------- renderers ----------
+function renderCPU(cpu) {
+  $("cpu-pct").textContent = (cpu.totalPct || 0).toFixed(0) + "%";
+  $("cpu-load").textContent = "load " + (cpu.loadAvg || []).map(v => v.toFixed(2)).join(" ");
+  drawGauge($("cpu-gauge"), cpu.totalPct || 0);
+  const coresEl = $("cpu-cores");
+  const per = cpu.perCore || [];
+  if (coresEl.children.length !== per.length) {
+    coresEl.innerHTML = per.map((_, i) => '<div class="core" title="core ' + i + '"><div class="fill"></div></div>').join("");
+  }
+  [...coresEl.children].forEach((el, i) => {
+    const v = per[i] || 0;
+    el.firstChild.style.height = v + "%";
+    el.className = "core" + (v > 85 ? " crit" : v > 60 ? " hi" : "");
+    el.title = "core " + i + ": " + v.toFixed(0) + "%";
+  });
+  drawChart($("cpu-chart"), [{ data: hist.cpu, color: "#00e8c6", fill: "rgba(0,232,198,0.08)" }],
+    { max: 100, unit: "%", label: "CPU %" });
+}
+
+function renderMem(mem) {
+  const ramPct = mem.totalMB ? mem.usedMB / mem.totalMB * 100 : 0;
+  $("ram-fill").style.width = ramPct + "%";
+  $("ram-val").textContent = fmtMB(mem.usedMB) + " / " + fmtMB(mem.totalMB);
+  const swapPct = mem.swapTotalMB ? mem.swapUsedMB / mem.swapTotalMB * 100 : 0;
+  $("swap-fill").style.width = swapPct + "%";
+  $("swap-val").textContent = mem.swapTotalMB ? fmtMB(mem.swapUsedMB) + " / " + fmtMB(mem.swapTotalMB) : "no swap";
+  drawChart($("mem-chart"), [
+    { data: hist.mem, color: "#00e8c6", fill: "rgba(0,232,198,0.08)" },
+    { data: hist.swap, color: "#3daee9" },
+  ], { max: 100, unit: "%", label: "RAM / swap %" });
+}
+
+function renderGPU(gpus) {
+  const list = $("gpu-list");
+  if (!gpus || !gpus.length) {
+    list.innerHTML = '<div class="empty">no GPU detected</div>';
+  } else {
+    list.innerHTML = gpus.map(g => {
+      const fan = g.fanPct >= 0 ? g.fanPct.toFixed(0) + "%"
+        : (g.fanRpm != null && g.fanRpm > 0 ? g.fanRpm.toFixed(0) + " RPM" : "n/a");
+      const power = g.powerW >= 0 ? g.powerW.toFixed(1) + " W" + (g.powerLimitW > 0 ? " / " + g.powerLimitW.toFixed(0) + " W" : "") : "n/a";
+      return '<div class="gpu-card">'
+        + '<div class="gpu-name">' + g.vendor.toUpperCase() + " · " + (g.name || "GPU" + g.index) + "</div>"
+        + '<div class="gpu-metrics">'
+        + "<div><span class=\"k\">util</span> " + g.utilPct.toFixed(0) + "%</div>"
+        + "<div><span class=\"k\">vram</span> " + fmtMB(g.memUsedMB) + " / " + fmtMB(g.memTotalMB) + " (" + g.memUtilPct.toFixed(0) + "%)</div>"
+        + "<div><span class=\"k\">temp</span> " + (g.tempC ? g.tempC.toFixed(0) + "°C" : "n/a") + "</div>"
+        + "<div><span class=\"k\">fan</span> " + fan + "</div>"
+        + "<div><span class=\"k\">power</span> " + power + "</div>"
+        + "</div></div>";
+    }).join("");
+  }
+  const g0 = (gpus || [])[0];
+  const series = [];
+  if (g0 && gpuHist[g0.index]) {
+    series.push({ data: gpuHist[g0.index].util, color: "#00e8c6", fill: "rgba(0,232,198,0.08)" });
+    series.push({ data: gpuHist[g0.index].mem, color: "#3daee9" });
+  }
+  drawChart($("gpu-chart"), series, { max: 100, unit: "%", label: g0 ? "GPU0 util / vram %" : "GPU %" });
+}
+
+const PALETTE = ["#00e8c6", "#f07178", "#ffcc66", "#3daee9", "#c3a6ff", "#8bd64c"];
+
+function renderNet(net) {
+  $("net-ifaces").innerHTML = (net || []).map(n =>
+    '<div class="net-row"><span>' + n.name + '</span><span><span class="rx">▼ ' + fmtBytes(n.rxPS)
+    + '</span> &nbsp; <span class="tx">▲ ' + fmtBytes(n.txPS) + "</span></span></div>"
+  ).join("") || '<div class="empty">no interfaces</div>';
+  const series = [];
+  Object.keys(hist.netRx).sort().forEach((name, i) => {
+    series.push({ data: hist.netRx[name], color: PALETTE[i % PALETTE.length] });
+    series.push({ data: hist.netTx[name], color: PALETTE[i % PALETTE.length] + "88" });
+  });
+  drawChart($("net-chart"), series, { unit: "B/s", label: "net Rx/Tx (solid=rx)" });
+}
+
+function renderDisk(disks) {
+  $("disk-list").innerHTML = (disks || []).map(d =>
+    '<div class="disk-row"><div class="disk-head">'
+    + '<span class="name">' + d.mount + " <span class=\"k\">(" + d.name + ", " + d.fsType + ")</span></span>"
+    + '<span class="io">▼ ' + fmtBytes(d.readBps) + " ▲ " + fmtBytes(d.writeBps) + "</span></div>"
+    + '<div class="bar"><div class="bar-fill" style="width:' + d.usedPct + '%"></div></div>'
+    + '<div style="color:var(--dim)">' + fmtMB(d.usedGB * 1024) + " / " + fmtMB(d.sizeGB * 1024) + " (" + d.usedPct + "%)</div>"
+    + "</div>").join("") || '<div class="empty">no disks</div>';
+  const series = [];
+  Object.keys(hist.diskR).sort().forEach((name, i) => {
+    series.push({ data: hist.diskR[name], color: PALETTE[i % PALETTE.length] });
+    series.push({ data: hist.diskW[name], color: PALETTE[i % PALETTE.length] + "88" });
+  });
+  drawChart($("disk-chart"), series, { unit: "B/s", label: "disk R/W (solid=read)" });
+}
+
+function renderSensors(temps, fans) {
+  $("temp-list").innerHTML = (temps || []).map(s => {
+    const cls = s.value >= 80 ? "hot" : s.value >= 65 ? "warm" : "";
+    return '<div class="sensor-row"><span>' + s.name + ' <span class="chip">[' + s.chip + "]</span></span>"
+      + '<span class="val ' + cls + '">' + s.value.toFixed(1) + " " + s.unit + "</span></div>";
+  }).join("") || '<div class="empty">no temperature sensors</div>';
+  $("fan-list").innerHTML = (fans || []).map(s =>
+    '<div class="sensor-row"><span>' + s.name + ' <span class="chip">[' + s.chip + "]</span></span>"
+    + '<span class="val">' + s.value.toFixed(0) + " " + s.unit + "</span></div>"
+  ).join("") || '<div class="empty">no fans detected</div>';
+}
+
+function renderProcs(procs, count) {
+  $("proc-count").textContent = count + " total, top " + (procs || []).length + " by CPU";
+  $("proc-body").innerHTML = (procs || []).map(p => {
+    const cls = p.cpuPct >= 50 ? "crit" : p.cpuPct >= 20 ? "hi" : "";
+    return "<tr><td>" + p.pid + '</td><td title="' + p.name + '">' + p.name
+      + '</td><td class="num cpu ' + cls + '">' + p.cpuPct.toFixed(1)
+      + '</td><td class="num">' + fmtMB(p.memMB) + "</td><td>" + p.state
+      + '</td><td class="num">' + p.threads + "</td></tr>";
+  }).join("");
+}
+
+let lastSnap = null;
+function render(snap) {
+  if (!snap || !snap.cpu) return;
+  lastSnap = snap;
+  pushHist(snap);
+  $("hostname").textContent = snap.hostname;
+  $("uptime").textContent = "up " + fmtUptime(snap.uptimeSec);
+  renderCPU(snap.cpu);
+  renderMem(snap.mem);
+  renderGPU(snap.gpus);
+  renderNet(snap.net);
+  renderDisk(snap.disks);
+  renderSensors(snap.temps, snap.fans);
+  renderProcs(snap.procs, snap.procCount);
+}
+
+// ---------- main ----------
+function connect() {
+  const conn = $("conn");
+  const es = new EventSource("/api/stream");
+  es.onopen = () => { conn.textContent = "live"; conn.className = "conn on"; };
+  es.onerror = () => { conn.textContent = "reconnecting…"; conn.className = "conn off"; };
+  es.onmessage = ev => {
+    try { render(JSON.parse(ev.data)); } catch (e) { console.error(e); }
+  };
+}
+
+async function seedHistory() {
+  try {
+    const res = await fetch("/api/history");
+    const snaps = await res.json();
+    snaps.forEach(render);
+  } catch (e) { console.error("history seed failed", e); }
+}
+
+seedHistory().then(connect);
+window.addEventListener("resize", () => { if (lastSnap) render(lastSnap); });
