@@ -161,46 +161,74 @@ function renderMem(mem) {
   ], { max: 100, unit: "%", label: "RAM / swap %" });
 }
 
-function renderGPU(gpus) {
-  const list = $("gpu-list");
-  if (!gpus || !gpus.length) {
-    list.innerHTML = '<div class="empty">no GPU detected</div>';
-  } else {
-    list.innerHTML = gpus.map(g => {
-      const fan = g.fanPct >= 0 ? g.fanPct.toFixed(0) + "%"
-        : (g.fanRpm != null && g.fanRpm > 0 ? g.fanRpm.toFixed(0) + " RPM" : "n/a");
-      const power = g.powerW >= 0
-        ? g.powerW.toFixed(1) + (g.powerLimitW > 0 ? "/" + g.powerLimitW.toFixed(0) : "") + " W"
-        : "n/a";
-      return '<div class="gpu-card">'
-        + '<div class="gpu-name" title="' + (g.name || "") + '">GPU' + g.index + " · " + (g.name || g.vendor) + "</div>"
-        + '<div class="gpu-metrics">'
-        + "<div><span class=\"k\">util</span> " + g.utilPct.toFixed(0) + "%</div>"
-        + "<div><span class=\"k\">vram</span> " + fmtMemPair(g.memUsedMB, g.memTotalMB) + " (" + g.memUtilPct.toFixed(0) + "%)</div>"
-        + "<div><span class=\"k\">temp</span> " + (g.tempC ? g.tempC.toFixed(0) + "°C" : "n/a") + "</div>"
-        + "<div><span class=\"k\">fan</span> " + fan + "</div>"
-        + "<div><span class=\"k\">power</span> " + power + "</div>"
-        + "</div></div>";
-    }).join("");
-  }
-  // one solid line (util) + one dashed line (vram %) per GPU, colored by index
-  const series = [];
-  (gpus || []).forEach((g, i) => {
-    const h = gpuHist[g.index];
-    if (!h) return;
-    const color = PALETTE[i % PALETTE.length];
-    const label = "GPU" + g.index;
-    series.push({ data: h.util, color, name: label + " util" });
-    series.push({ data: h.mem, color, dash: true, name: label + " vram" });
-  });
-  // legend lives in HTML above the chart so it can wrap instead of overlapping
-  $("gpu-legend").innerHTML = series.map(s => {
+// One dynamically-created panel per GPU: metrics + legend + its own chart.
+const gpuSections = {}; // gpu index -> <section> element
+
+function gpuLegendHTML(series) {
+  return series.map(s => {
     const bg = s.dash
       ? "repeating-linear-gradient(90deg, " + s.color + " 0 4px, transparent 4px 7px)"
       : s.color;
     return '<span class="leg-item"><span class="leg-swatch" style="background:' + bg + '"></span>' + s.name + "</span>";
   }).join("");
-  drawChart($("gpu-chart"), series, { max: 100, unit: "%", label: "GPU util / vram %" });
+}
+
+function renderGPU(gpus) {
+  const fallback = $("gpu-panel");
+  const list = gpus || [];
+
+  // drop panels for GPUs that are no longer present
+  const live = new Set(list.map(g => g.index));
+  for (const idx of Object.keys(gpuSections)) {
+    if (!live.has(parseInt(idx, 10))) {
+      gpuSections[idx].remove();
+      delete gpuSections[idx];
+    }
+  }
+
+  if (!list.length) {
+    fallback.style.display = "";
+    return;
+  }
+  fallback.style.display = "none";
+
+  list.forEach((g, i) => {
+    let sec = gpuSections[g.index];
+    if (!sec) {
+      sec = document.createElement("section");
+      sec.className = "panel";
+      sec.innerHTML = '<h2>GPU' + g.index + ' <span class="sub" id="gpu-title-' + g.index + '"></span></h2>'
+        + '<div class="gpu-metrics" id="gpu-metrics-' + g.index + '"></div>'
+        + '<div class="legend" id="gpu-legend-' + g.index + '"></div>'
+        + '<canvas class="chart" id="gpu-chart-' + g.index + '" height="90"></canvas>';
+      fallback.after(sec);
+      gpuSections[g.index] = sec;
+    }
+
+    $("gpu-title-" + g.index).textContent = " · " + (g.name || g.vendor);
+    const fan = g.fanPct >= 0 ? g.fanPct.toFixed(0) + "%"
+      : (g.fanRpm != null && g.fanRpm > 0 ? g.fanRpm.toFixed(0) + " RPM" : "n/a");
+    const power = g.powerW >= 0
+      ? g.powerW.toFixed(1) + (g.powerLimitW > 0 ? "/" + g.powerLimitW.toFixed(0) : "") + " W"
+      : "n/a";
+    $("gpu-metrics-" + g.index).innerHTML = ""
+      + "<div><span class=\"k\">util</span> " + g.utilPct.toFixed(0) + "%</div>"
+      + "<div><span class=\"k\">vram</span> " + fmtMemPair(g.memUsedMB, g.memTotalMB) + " (" + g.memUtilPct.toFixed(0) + "%)</div>"
+      + "<div><span class=\"k\">temp</span> " + (g.tempC ? g.tempC.toFixed(0) + "°C" : "n/a") + "</div>"
+      + "<div><span class=\"k\">fan</span> " + fan + "</div>"
+      + "<div><span class=\"k\">power</span> " + power + "</div>";
+
+    // solid = util %, dashed = vram %; color per GPU position
+    const h = gpuHist[g.index] || { util: [], mem: [] };
+    const color = PALETTE[i % PALETTE.length];
+    const series = [
+      { data: h.util, color, name: "util" },
+      { data: h.mem, color, dash: true, name: "vram" },
+    ];
+    $("gpu-legend-" + g.index).innerHTML = gpuLegendHTML(series);
+    drawChart($("gpu-chart-" + g.index), series,
+      { max: 100, unit: "%", label: "GPU" + g.index + " util / vram %" });
+  });
 }
 
 const PALETTE = ["#00e8c6", "#f07178", "#ffcc66", "#3daee9", "#c3a6ff", "#8bd64c"];

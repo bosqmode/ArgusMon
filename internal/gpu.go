@@ -44,7 +44,12 @@ func findNvidiaSMI() string {
 
 func collectGPU(sysRoot string) []GPU {
 	out := nvidiaGPUs()
-	out = append(out, amdGPUs(sysRoot)...)
+	// offset AMD indices so they never collide with NVIDIA indices
+	amd := amdGPUs(sysRoot)
+	for i := range amd {
+		amd[i].Index += len(out)
+	}
+	out = append(out, amd...)
 	gpuDebugOnce.Do(func() { logGPUDetection(sysRoot, len(out)) })
 	return out
 }
