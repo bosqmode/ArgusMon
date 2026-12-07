@@ -129,9 +129,24 @@ function drawGauge(canvas, pct) {
 }
 
 // ---------- renderers ----------
+const LOAD_LABELS = ["1m", "5m", "15m"];
+const LOAD_DESC = [
+  "average number of processes running or waiting over the last minute",
+  "average over the last 5 minutes",
+  "average over the last 15 minutes",
+];
+
 function renderCPU(cpu) {
   $("cpu-pct").textContent = (cpu.totalPct || 0).toFixed(0) + "%";
-  $("cpu-load").textContent = "load " + (cpu.loadAvg || []).map(v => v.toFixed(2)).join(" ");
+  const la = cpu.loadAvg || [];
+  $("cpu-load").innerHTML = la.map((v, i) => {
+    const label = LOAD_LABELS[i] || (i + 1) + "m";
+    const desc = LOAD_DESC[i] || "load average";
+    const cls = cpu.cores && v > cpu.cores ? "hot" : cpu.cores && v > cpu.cores * 0.75 ? "warm" : "";
+    return '<span class="la ' + cls + '" title="load average ' + label + " — " + desc
+      + ' (compare with your core count: load = cores means fully busy)">'
+      + '<span class="k">' + label + "</span> " + v.toFixed(2) + "</span>";
+  }).join("");
   drawGauge($("cpu-gauge"), cpu.totalPct || 0);
   const coresEl = $("cpu-cores");
   const per = cpu.perCore || [];

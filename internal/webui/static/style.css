@@ -46,6 +46,9 @@ main {
 h2 { font-size: 12px; letter-spacing: 2px; color: var(--accent2); margin-bottom: 10px; }
 h2.mt { margin-top: 14px; }
 .sub { color: var(--dim); font-weight: normal; }
+#cpu-load .la { margin-right: 12px; cursor: help; }
+#cpu-load .la.warm { color: var(--warn); }
+#cpu-load .la.hot { color: var(--hot); }
 
 .big-stat { display: flex; gap: 16px; align-items: center; margin-bottom: 10px; }
 .gauge { position: relative; width: 120px; height: 120px; flex: none; }
