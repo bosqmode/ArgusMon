@@ -2,12 +2,18 @@ package internal
 
 import (
 	"context"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+)
+
+var (
+	gpuDebugOnce sync.Once
+	smiErrOnce   sync.Once
 )
 
 var (
@@ -35,10 +41,30 @@ func findNvidiaSMI() string {
 }
 
 func collectGPU(sysRoot string) []GPU {
-	var out []GPU
-	out = append(out, nvidiaGPUs()...)
+	out := nvidiaGPUs()
 	out = append(out, amdGPUs(sysRoot)...)
+	gpuDebugOnce.Do(func() { logGPUDetection(sysRoot, len(out)) })
 	return out
+}
+
+// logGPUDetection prints a one-shot summary of what the GPU collectors can
+// see, to make "no GPU detected" reports diagnosable.
+func logGPUDetection(sysRoot string, detected int) {
+	smi := findNvidiaSMI()
+	cards, _ := filepath.Glob(sysRoot + "/class/drm/card[0-9]*")
+	var vendors []string
+	for _, card := range cards {
+		if v, err := os.ReadFile(card + "/device/vendor"); err == nil {
+			vendors = append(vendors, strings.TrimSpace(string(v)))
+		}
+	}
+	log.Printf("gpu detect: nvidia-smi=%q drm-cards=%v vendors=%v detected=%d", smi, cards, vendors, detected)
+	if smi == "" {
+		if _, err := os.Stat("/dev/nvidia0"); err == nil {
+			log.Printf("gpu: /dev/nvidia0 exists but nvidia-smi not found — " +
+				"in Docker, run with docker-compose.gpu.yml (requires nvidia-container-toolkit)")
+		}
+	}
 }
 
 func nvidiaGPUs() []GPU {
@@ -53,6 +79,7 @@ func nvidiaGPUs() []GPU {
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	raw, err := cmd.Output()
 	if err != nil {
+		smiErrOnce.Do(func() { log.Printf("gpu: nvidia-smi query failed: %v", err) })
 		return nil
 	}
 	var out []GPU
