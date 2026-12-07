@@ -20,9 +20,10 @@ func main() {
 	procRoot := flag.String("proc", "/proc", "path to procfs mount")
 	sysRoot := flag.String("sys", "/sys", "path to sysfs mount")
 	hostnameFile := flag.String("hostname-file", "", "file to read the hostname from (e.g. host /etc/hostname in containers)")
+	hostRoot := flag.String("host-root", "", "host filesystem root bind-mounted into the container (e.g. /host/root), for disk usage stats")
 	flag.Parse()
 
-	c := internal.NewCollector(*procRoot, *sysRoot, *hostnameFile)
+	c := internal.NewCollector(*procRoot, *sysRoot, *hostnameFile, *hostRoot)
 	hub := internal.NewHub(*historySec)
 	srv := internal.NewServer(hub)
 

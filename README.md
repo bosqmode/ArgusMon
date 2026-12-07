@@ -9,7 +9,8 @@ zero-dependency frontend (vanilla JS + canvas charts), live updates over SSE.
 - **Memory** — RAM / swap usage with cache breakdown
 - **GPU** — NVIDIA (via `nvidia-smi`) and AMD (via sysfs `drm`/`hwmon`):
   utilization, VRAM, temperature, fan, power draw
-- **Disk** — per-mount usage + read/write throughput
+- **Disk** — per-mount usage + approximate write rate (derived from the
+  used-space delta between samples; indicative only)
 - **Network** — per-interface Rx/Tx rates
 - **Sensors** — temperatures and fan speeds from `/sys/class/hwmon`
 - **Processes** — top 30 by CPU with per-process CPU%, RSS, state, threads

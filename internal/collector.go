@@ -14,16 +14,17 @@ type Collector struct {
 	procRoot     string
 	sysRoot      string
 	hostnameFile string
+	hostRoot     string // optional: host filesystem root bind-mounted into the container
 
 	mu       sync.Mutex
 	prevCPU  map[string][2]uint64 // key -> {busy, total} ticks
 	prevNet  map[string][2]uint64 // iface -> {rx, tx} bytes
-	prevDisk map[string][2]uint64 // dev -> {readSectors, writeSectors}
+	prevUsed map[string]float64   // mount point -> last used GB (write-rate delta)
 	prevProc map[int]uint64       // pid -> utime+stime ticks
 	lastAt   time.Time
 }
 
-func NewCollector(procRoot, sysRoot, hostnameFile string) *Collector {
+func NewCollector(procRoot, sysRoot, hostnameFile, hostRoot string) *Collector {
 	if procRoot == "" {
 		procRoot = "/proc"
 	}
@@ -34,9 +35,10 @@ func NewCollector(procRoot, sysRoot, hostnameFile string) *Collector {
 		procRoot:     procRoot,
 		sysRoot:      sysRoot,
 		hostnameFile: hostnameFile,
+		hostRoot:     hostRoot,
 		prevCPU:      map[string][2]uint64{},
 		prevNet:      map[string][2]uint64{},
-		prevDisk:     map[string][2]uint64{},
+		prevUsed:     map[string]float64{},
 		prevProc:     map[int]uint64{},
 	}
 }
@@ -207,27 +209,32 @@ var realFS = map[string]bool{
 }
 
 func (c *Collector) collectDisks(dt float64) []DiskStats {
-	// I/O rates from diskstats: sectors read (field 5), sectors written (field 9)
-	type io struct{ read, write uint64 }
-	ioByDev := map[string]io{}      // device name -> io
-	nameByMM := map[string]string{} // "major:minor" -> device name
+	// map "major:minor" -> device name for nicer labels (diskstats is
+	// global, not namespace-bound, so this is safe from containers)
+	nameByMM := map[string]string{}
 	if data, err := os.ReadFile(c.procRoot + "/diskstats"); err == nil {
 		for _, line := range strings.Split(string(data), "\n") {
 			f := strings.Fields(line)
-			if len(f) < 10 {
+			if len(f) < 3 {
 				continue
 			}
-			ioByDev[f[2]] = io{parseUint(f[5]), parseUint(f[9])}
 			nameByMM[f[0]+":"+f[1]] = f[2]
 		}
 	}
 
 	// usage from mountinfo: skip subpath bind mounts (root != "/") and
-	// pseudo filesystems; one entry per device
+	// pseudo filesystems; one entry per device.
+	// NOTE: /proc/self/mountinfo is per-mount-namespace — in a container
+	// "self" is the container, not the host. With pid:host, PID 1 is the
+	// host's init, so /proc/1/mountinfo gives the host's real mount table.
 	seenDev := map[string]bool{}
 	type mount struct{ dev, mountPt, fsType string }
 	var mounts []mount
-	if data, err := os.ReadFile(c.procRoot + "/self/mountinfo"); err == nil {
+	data, err := os.ReadFile(c.procRoot + "/1/mountinfo")
+	if err != nil {
+		data, err = os.ReadFile(c.procRoot + "/self/mountinfo") // fallback
+	}
+	if err == nil {
 		for _, line := range strings.Split(string(data), "\n") {
 			f := strings.Fields(line)
 			if len(f) < 7 {
@@ -265,23 +272,40 @@ func (c *Collector) collectDisks(dt float64) []DiskStats {
 			devName = m.fsType + ":" + m.dev // e.g. overlay fs without block device
 		}
 		ds := DiskStats{Name: devName, Mount: m.mountPt, FSType: m.fsType}
-		if st, err := statfsFor(m.mountPt); err == nil && st.blocks > 0 {
+		// statfs host mount points: a bare mountPt would resolve inside the
+		// container's mount namespace (or not exist). Try, in order:
+		// /proc/1/root (blocked by some kernels), the host-root bind mount,
+		// then the bare path (native execution).
+		var st fsStat
+		var err error
+		found := false
+		for _, prefix := range []string{c.procRoot + "/1/root", c.hostRoot, ""} {
+			if prefix == "" && m.mountPt == "" {
+				continue
+			}
+			st, err = statfsFor(prefix + m.mountPt)
+			if err == nil && st.blocks > 0 {
+				found = true
+				break
+			}
+		}
+		if found {
 			gb := float64(st.bsize) / 1e9
-			ds.SizeGB = round1(float64(st.blocks) * gb)
 			used := float64(st.blocks) - float64(st.bfree)
 			if used < 0 {
 				used = 0
 			}
-			ds.UsedGB = round1(used * gb)
+			usedGB := used * gb
+			ds.SizeGB = round1(float64(st.blocks) * gb)
+			ds.UsedGB = round1(usedGB)
 			ds.UsedPct = clamp(round1(used/float64(st.blocks)*100), 0, 100)
-		}
-		if cur, ok := ioByDev[nameByMM[m.dev]]; ok {
-			prev := c.prevDisk[devName]
-			c.prevDisk[devName] = [2]uint64{cur.read, cur.write}
-			if prev[0] != 0 || prev[1] != 0 {
-				ds.ReadBps = round1(float64(cur.read-prev[0]) * 512 / dt)
-				ds.WriteBps = round1(float64(cur.write-prev[1]) * 512 / dt)
+			// approximate write rate from the used-space delta between samples
+			// (filesystems don't always account freed space instantly, so this
+			// is indicative only; negatives — e.g. deleted files — are clamped)
+			if prev, ok := c.prevUsed[m.mountPt]; ok && usedGB > prev {
+				ds.WriteMBs = round1((usedGB - prev) * 1024 / dt)
 			}
+			c.prevUsed[m.mountPt] = usedGB
 		}
 		out = append(out, ds)
 	}

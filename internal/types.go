@@ -42,8 +42,7 @@ type DiskStats struct {
 	SizeGB   float64 `json:"sizeGB"`
 	UsedGB   float64 `json:"usedGB"`
 	UsedPct  float64 `json:"usedPct"`
-	ReadBps  float64 `json:"readBps"`
-	WriteBps float64 `json:"writeBps"`
+	WriteMBs float64 `json:"writeMBs"` // approx write rate, from used-space delta
 }
 
 type NetStats struct {

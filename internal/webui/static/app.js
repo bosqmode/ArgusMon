@@ -2,7 +2,7 @@
 
 // ---------- history buffers (client-side, seeded from /api/history) ----------
 const MAX_POINTS = 300;
-const hist = { time: [], cpu: [], mem: [], swap: [], netRx: {}, netTx: {}, diskR: {}, diskW: {} };
+const hist = { time: [], cpu: [], mem: [], swap: [], netRx: {}, netTx: {}, diskW: {} };
 const gpuHist = {}; // gpuIndex -> {util: [], mem: []}
 
 function trim(a) { if (a.length > MAX_POINTS) a.splice(0, a.length - MAX_POINTS); }
@@ -22,13 +22,11 @@ function pushHist(snap) {
     (hist.netTx[n.name] = hist.netTx[n.name] || []).push(n.txPS);
   });
   (snap.disks || []).forEach(d => {
-    (hist.diskR[d.name] = hist.diskR[d.name] || []).push(d.readBps);
-    (hist.diskW[d.name] = hist.diskW[d.name] || []).push(d.writeBps);
+    (hist.diskW[d.name] = hist.diskW[d.name] || []).push((d.writeMBs || 0) * 1e6);
   });
   trim(hist.time); trim(hist.cpu); trim(hist.mem); trim(hist.swap);
   for (const m in hist.netRx) trim(hist.netRx[m]);
   for (const m in hist.netTx) trim(hist.netTx[m]);
-  for (const m in hist.diskR) trim(hist.diskR[m]);
   for (const m in hist.diskW) trim(hist.diskW[m]);
   for (const gi in gpuHist) { trim(gpuHist[gi].util); trim(gpuHist[gi].mem); }
 }
@@ -271,16 +269,15 @@ function renderDisk(disks) {
   $("disk-list").innerHTML = (disks || []).map(d =>
     '<div class="disk-row"><div class="disk-head">'
     + '<span class="name">' + d.mount + " <span class=\"k\">(" + d.name + ", " + d.fsType + ")</span></span>"
-    + '<span class="io">▼ ' + fmtBytes(d.readBps) + " ▲ " + fmtBytes(d.writeBps) + "</span></div>"
+    + '<span class="io" title="approximate write rate, derived from the used-space delta between samples">▲ ' + fmtBytes((d.writeMBs || 0) * 1e6) + "</span></div>"
     + '<div class="bar"><div class="bar-fill" style="width:' + d.usedPct + '%"></div></div>'
     + '<div style="color:var(--dim)">' + fmtMB(d.usedGB * 1024) + " / " + fmtMB(d.sizeGB * 1024) + " (" + d.usedPct + "%)</div>"
     + "</div>").join("") || '<div class="empty">no disks</div>';
   const series = [];
-  Object.keys(hist.diskR).sort().forEach((name, i) => {
-    series.push({ data: hist.diskR[name], color: PALETTE[i % PALETTE.length] });
-    series.push({ data: hist.diskW[name], color: PALETTE[i % PALETTE.length] + "88" });
+  Object.keys(hist.diskW).sort().forEach((name, i) => {
+    series.push({ data: hist.diskW[name], color: PALETTE[i % PALETTE.length], name });
   });
-  drawChart($("disk-chart"), series, { unit: "B/s", label: "disk R/W (solid=read)" });
+  drawChart($("disk-chart"), series, { unit: "B/s", label: "disk writes (usage delta)" });
 }
 
 function renderSensors(temps, fans) {
