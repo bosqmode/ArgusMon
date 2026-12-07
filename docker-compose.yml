@@ -2,8 +2,11 @@ services:
   argusmon:
     build: .
     container_name: argusmon
-    ports:
-      - "8081:8081"
+    # Host networking: required for real network metrics — /proc/net is
+    # per-network-namespace, so without this the container would only see
+    # its own (idle) interfaces. The app then listens on the host directly
+    # at :8081 (no port mapping needed).
+    network_mode: host
     # Read host metrics: share host PID namespace (so /proc shows host
     # processes) and mount host procfs/sysfs read-only.
     pid: host

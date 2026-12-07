@@ -294,6 +294,19 @@ func (c *Collector) collectDisks(dt float64) []DiskStats {
 
 // ---------- Network ----------
 
+// virtualInterfacePrefixes are container/virtual interfaces hidden from the
+// dashboard on hosts running Docker/libvirt/etc. Real NICs are unaffected.
+var virtualInterfacePrefixes = []string{"veth", "docker", "br-", "virbr", "lxc", "tunl", "sit"}
+
+func isVirtualIface(name string) bool {
+	for _, p := range virtualInterfacePrefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *Collector) collectNet(dt float64) []NetStats {
 	data, err := os.ReadFile(c.procRoot + "/net/dev")
 	if err != nil {
@@ -307,7 +320,7 @@ func (c *Collector) collectNet(dt float64) []NetStats {
 		}
 		name := strings.TrimSpace(line[:idx])
 		f := strings.Fields(line[idx+1:])
-		if name == "" || name == "lo" || len(f) < 16 {
+		if name == "" || name == "lo" || len(f) < 16 || isVirtualIface(name) {
 			continue
 		}
 		rx, tx := parseUint(f[0]), parseUint(f[8])

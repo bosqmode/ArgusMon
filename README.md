@@ -36,8 +36,10 @@ go build -o argusmon ./cmd/argusmon
 
 ## Run with Docker
 
-The compose file shares the host PID namespace and mounts host procfs/sysfs
-read-only so the container reports *host* metrics:
+The compose file uses **host networking** (required for accurate network
+metrics — `/proc/net` is per-network-namespace), shares the host PID namespace,
+and mounts host procfs/sysfs read-only so the container reports *host*
+metrics. The app listens on the host directly at `:8081`:
 
 ```sh
 docker compose up -d --build
