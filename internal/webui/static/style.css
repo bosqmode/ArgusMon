@@ -127,6 +127,10 @@ table { width: 100%; border-collapse: collapse; font-size: 12px; }
 th { text-align: left; color: var(--dim); font-weight: normal; padding: 4px 8px; border-bottom: 1px solid var(--border); }
 td { padding: 3px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
 td.num, th.num { text-align: right; }
+/* zebra striping for the wide, low-contrast tables */
+#proc-table tbody tr:nth-child(even),
+#port-table tbody tr:nth-child(even) { background: rgba(200, 211, 245, 0.045); }
+#proc-table tbody tr:hover, #port-table tbody tr:hover { background: rgba(0, 232, 198, 0.06); }
 #proc-table th[data-key] { cursor: pointer; user-select: none; }
 #proc-table th[data-key]:hover { color: var(--text); }
 td.cpu.hi { color: var(--warn); }
