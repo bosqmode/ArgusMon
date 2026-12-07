@@ -274,12 +274,16 @@ function renderNet(net) {
     '<div class="net-row"><span>' + n.name + '</span><span><span class="rx">▼ ' + fmtBytes(n.rxPS)
     + '</span> &nbsp; <span class="tx">▲ ' + fmtBytes(n.txPS) + "</span></span></div>"
   ).join("") || '<div class="empty">no interfaces</div>';
+  // rx/tx color pairs matching the ▼/▲ colors in the interface list;
+  // extra interfaces cycle through the pairs
+  const NET_PAIRS = [["#00e8c6", "#f07178"], ["#ffcc66", "#3daee9"], ["#c3a6ff", "#8bd64c"]];
   const series = [];
   Object.keys(hist.netRx).sort().forEach((name, i) => {
-    series.push({ data: hist.netRx[name], color: PALETTE[i % PALETTE.length] });
-    series.push({ data: hist.netTx[name], color: PALETTE[i % PALETTE.length] + "88" });
+    const pair = NET_PAIRS[i % NET_PAIRS.length];
+    series.push({ data: hist.netRx[name], color: pair[0] });
+    series.push({ data: hist.netTx[name], color: pair[1] });
   });
-  drawChart($("net-chart"), series, { unit: "B/s", label: "net Rx/Tx (solid=rx)" });
+  drawChart($("net-chart"), series, { unit: "B/s", label: "net ▼ rx / ▲ tx" });
 }
 
 function renderDisk(disks) {
