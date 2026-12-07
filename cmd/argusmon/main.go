@@ -14,7 +14,7 @@ import (
 )
 
 func main() {
-	addr := flag.String("addr", ":8080", "listen address")
+	addr := flag.String("addr", ":8081", "listen address")
 	interval := flag.Duration("interval", time.Second, "sample interval")
 	historySec := flag.Int("history", 300, "history window in seconds")
 	procRoot := flag.String("proc", "/proc", "path to procfs mount")

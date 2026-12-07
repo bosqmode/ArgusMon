@@ -10,5 +10,5 @@ RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/argusmon ./cmd/ar
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates
 COPY --from=build /out/argusmon /usr/local/bin/argusmon
-EXPOSE 8080
+EXPOSE 8081
 ENTRYPOINT ["argusmon"]

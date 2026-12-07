@@ -30,7 +30,7 @@ kept in memory and served to the UI for chart seeding.
 
 ```sh
 go build -o argusmon ./cmd/argusmon
-./argusmon                       # listens on :8080
+./argusmon                       # listens on :8081
 ./argusmon --addr :9090 --interval 2s --history 600
 ```
 
@@ -41,7 +41,7 @@ read-only so the container reports *host* metrics:
 
 ```sh
 docker compose up -d --build
-# open http://localhost:8080
+# open http://localhost:8081
 ```
 
 ### NVIDIA GPU support
@@ -57,7 +57,7 @@ AMD GPUs work out of the box (sysfs is world-readable).
 ## Flags
 
 ```
---addr           listen address (default :8080)
+--addr           listen address (default :8081)
 --interval       sample interval (default 1s)
 --history        history window in seconds (default 300)
 --proc           procfs mount path (default /proc)
