@@ -81,10 +81,15 @@ h2.mt { margin-top: 14px; }
 .bar-fill.swap { background: var(--accent2); }
 .bar-val { width: 150px; text-align: right; font-size: 12px; color: var(--dim); white-space: nowrap; }
 
-.gpu-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
-.gpu-card { background: var(--panel2); border-radius: 4px; padding: 10px; }
-.gpu-name { color: var(--accent); margin-bottom: 6px; font-size: 13px; }
-.gpu-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; font-size: 12px; }
+.gpu-list {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 8px; margin-bottom: 10px;
+}
+.gpu-card { background: var(--panel2); border-radius: 4px; padding: 10px; min-width: 0; }
+.gpu-name { color: var(--accent); margin-bottom: 6px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* metrics wrap between items, never inside one (no mid-value line splits) */
+.gpu-metrics { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; }
+.gpu-metrics > div { white-space: nowrap; }
 .gpu-metrics .k { color: var(--dim); }
 .empty { color: var(--dim); font-style: italic; padding: 8px 0; }
 

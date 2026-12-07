@@ -46,6 +46,12 @@ function fmtMB(mb) {
   if (mb >= 1024) return (mb / 1024).toFixed(2) + " GiB";
   return mb.toFixed(0) + " MiB";
 }
+// compact used/total pair in a single unit: "0.2/12.0 GiB" or "512/1024 MiB"
+function fmtMemPair(usedMB, totalMB) {
+  if (usedMB == null || totalMB == null) return "--";
+  if (totalMB >= 2048) return (usedMB / 1024).toFixed(1) + "/" + (totalMB / 1024).toFixed(1) + " GiB";
+  return usedMB.toFixed(0) + "/" + totalMB.toFixed(0) + " MiB";
+}
 function fmtUptime(sec) {
   sec = Math.floor(sec);
   const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
@@ -163,12 +169,14 @@ function renderGPU(gpus) {
     list.innerHTML = gpus.map(g => {
       const fan = g.fanPct >= 0 ? g.fanPct.toFixed(0) + "%"
         : (g.fanRpm != null && g.fanRpm > 0 ? g.fanRpm.toFixed(0) + " RPM" : "n/a");
-      const power = g.powerW >= 0 ? g.powerW.toFixed(1) + " W" + (g.powerLimitW > 0 ? " / " + g.powerLimitW.toFixed(0) + " W" : "") : "n/a";
+      const power = g.powerW >= 0
+        ? g.powerW.toFixed(1) + (g.powerLimitW > 0 ? "/" + g.powerLimitW.toFixed(0) : "") + " W"
+        : "n/a";
       return '<div class="gpu-card">'
-        + '<div class="gpu-name">' + g.vendor.toUpperCase() + " · " + (g.name || "GPU" + g.index) + "</div>"
+        + '<div class="gpu-name" title="' + (g.name || "") + '">GPU' + g.index + " · " + (g.name || g.vendor) + "</div>"
         + '<div class="gpu-metrics">'
         + "<div><span class=\"k\">util</span> " + g.utilPct.toFixed(0) + "%</div>"
-        + "<div><span class=\"k\">vram</span> " + fmtMB(g.memUsedMB) + " / " + fmtMB(g.memTotalMB) + " (" + g.memUtilPct.toFixed(0) + "%)</div>"
+        + "<div><span class=\"k\">vram</span> " + fmtMemPair(g.memUsedMB, g.memTotalMB) + " (" + g.memUtilPct.toFixed(0) + "%)</div>"
         + "<div><span class=\"k\">temp</span> " + (g.tempC ? g.tempC.toFixed(0) + "°C" : "n/a") + "</div>"
         + "<div><span class=\"k\">fan</span> " + fan + "</div>"
         + "<div><span class=\"k\">power</span> " + power + "</div>"
