@@ -405,8 +405,9 @@ function renderPorts(listeners) {
     const protoCls = l.proto === "tcp" ? "proto-tcp" : "proto-udp";
     const proc = l.proc || '<span style="color:var(--dim)">unknown</span>';
     return `<tr><td class="${protoCls}">${l.proto.toUpperCase()}</td><td>${l.address}</td>`
-      + `<td class="num">${l.port}</td><td>${l.pid || "-"}</td>`
-      + `<td title="${l.proc || ""}">${proc}</td></tr>`;
+      + `<td>${l.pid || "-"}</td>`
+      + `<td title="${l.proc || ""}">${proc}</td>`
+      + `<td class="num">${l.port}</td></tr>`;
   }).join("") || '<tr><td colspan="5" class="empty">no listening sockets found</td></tr>';
 }
 
