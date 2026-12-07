@@ -73,6 +73,26 @@ function fmtUptime(sec) {
 const $ = id => document.getElementById(id);
 
 // ---------- charts ----------
+// Compact y-axis label for byte-rate charts (e.g. 512K, 1.5M, 2G)
+function fmtAxisBytes(v) {
+  const u = ["", "K", "M", "G", "T"];
+  let i = 0;
+  while (v >= 1000 && i < u.length - 1) { v /= 1000; i++; }
+  return (i === 0 ? v.toFixed(0) : v.toFixed(v < 10 ? 1 : 0)) + u[i];
+}
+
+function fmtAxisY(v, unit) {
+  if (unit === "B/s") return fmtAxisBytes(v);
+  const s = v >= 100 ? v.toFixed(0) : v.toFixed(v >= 10 ? 0 : 1);
+  return s + (unit || "");
+}
+
+function fmtClock(ts) {
+  const d = new Date(ts);
+  const p = n => String(n).padStart(2, "0");
+  return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+}
+
 function drawChart(canvas, series, opts) {
   opts = opts || {};
   const dpr = window.devicePixelRatio || 1;
@@ -85,15 +105,12 @@ function drawChart(canvas, series, opts) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
-  // reserve a top band for the label text so plotted lines never overlap it
+  // reserved bands: top = title label, left = y-axis labels, bottom = timestamps
   const top = opts.label ? 16 : 4;
-  const bottom = h - 2;
+  const left = opts.unit === "B/s" ? 38 : 30;
+  const right = w - 4;
+  const bottom = h - 14;
 
-  ctx.strokeStyle = "#232b3d"; ctx.lineWidth = 1;
-  for (let i = 1; i < 4; i++) {
-    const y = top + ((bottom - top) / 4) * i;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-  }
   let maxV = opts.max || 0;
   for (const s of series) for (const v of s.data) if (v > maxV) maxV = v;
   let minV = 0;
@@ -107,29 +124,62 @@ function drawChart(canvas, series, opts) {
   if (maxV <= minV) maxV = minV + 1;
   maxV *= 1.05;
 
+  // gridlines + y-axis value labels (5 lines: min..max)
+  ctx.font = "9px monospace";
+  ctx.textBaseline = "middle";
+  for (let i = 0; i <= 4; i++) {
+    const y = bottom - ((bottom - top) / 4) * i;
+    ctx.strokeStyle = "#232b3d"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
+    ctx.fillStyle = "#5f6b8c"; ctx.textAlign = "right";
+    ctx.fillText(fmtAxisY(minV + (maxV - minV) * i / 4, opts.unit), left - 4, y);
+  }
+  // axis lines
+  ctx.strokeStyle = "#2c3650";
+  ctx.beginPath(); ctx.moveTo(left, top); ctx.lineTo(left, bottom); ctx.stroke();
+
   const n = Math.max(2, ...series.map(s => s.data.length));
+  const xAt = i => left + (i / (n - 1)) * (right - left);
+  const yAt = v => bottom - ((v - minV) / (maxV - minV)) * (bottom - top);
   for (const s of series) {
     if (!s.data.length) continue;
     ctx.strokeStyle = s.color; ctx.lineWidth = 1.5;
     ctx.setLineDash(s.dash ? [4, 3] : []);
     ctx.beginPath();
     s.data.forEach((v, i) => {
-      const x = (i / (n - 1)) * w;
-      const y = bottom - ((v - minV) / (maxV - minV)) * (bottom - top);
+      const x = xAt(i), y = yAt(v);
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
     ctx.setLineDash([]);
     if (s.fill) {
-      ctx.lineTo((s.data.length - 1) / (n - 1) * w, bottom);
-      ctx.lineTo(0, bottom);
+      ctx.lineTo(xAt(s.data.length - 1), bottom);
+      ctx.lineTo(xAt(0), bottom);
       ctx.closePath();
       ctx.fillStyle = s.fill; ctx.fill();
     }
   }
+
+  // x-axis timestamps (right-aligned with the newest sample)
+  const times = opts.times;
+  if (times && times.length >= 2) {
+    ctx.fillStyle = "#5f6b8c"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    const off = Math.max(0, times.length - n);
+    const idxs = [0, Math.floor((n - 1) / 2), n - 1];
+    idxs.forEach((i, k) => {
+      const ts = times[Math.min(times.length - 1, off + i)];
+      let x = xAt(i);
+      // keep edge labels inside the canvas
+      if (k === 0) x = Math.max(x, left + 24);
+      if (k === idxs.length - 1) x = Math.min(x, w - 26);
+      ctx.fillText(fmtClock(ts), x, h - 3);
+    });
+  }
+
   if (opts.label) {
     ctx.fillStyle = "#5f6b8c"; ctx.font = "10px monospace";
-    ctx.fillText(opts.label + " (max " + maxV.toFixed(0) + (opts.unit || "") + ")", 6, 11);
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillText(opts.label, 6, 11);
   }
 }
 
@@ -188,7 +238,7 @@ function renderCPU(cpu) {
     el.title = "core " + i + ": " + v.toFixed(0) + "%";
   });
   drawChart($("cpu-chart"), [{ data: hist.cpu, color: "#00e8c6", fill: "rgba(0,232,198,0.08)" }],
-    { max: 100, unit: "%", label: "CPU %" });
+    { max: 100, unit: "%", label: "CPU %", times: hist.time });
 }
 
 function renderMem(mem) {
@@ -201,7 +251,7 @@ function renderMem(mem) {
   drawChart($("mem-chart"), [
     { data: hist.mem, color: "#00e8c6", fill: "rgba(0,232,198,0.08)" },
     { data: hist.swap, color: "#3daee9" },
-  ], { max: 100, unit: "%", label: "RAM / swap %" });
+  ], { max: 100, unit: "%", label: "RAM / swap %", times: hist.time });
 }
 
 // One dynamically-created panel per GPU: metrics + legend + its own chart.
@@ -269,7 +319,7 @@ function renderGPU(gpus) {
     ];
     $("gpu-legend-" + g.index).innerHTML = gpuLegendHTML(series);
     drawChart($("gpu-chart-" + g.index), series,
-      { max: 100, unit: "%", label: "GPU" + g.index + " util / vram %" });
+      { max: 100, unit: "%", label: "GPU" + g.index + " util / vram %", times: hist.time });
   });
 }
 
@@ -292,7 +342,7 @@ function renderNet(net) {
     series.push({ data: hist.netRx[name], color: pair[0] });
     series.push({ data: hist.netTx[name], color: pair[1] });
   });
-  drawChart($("net-chart"), series, { unit: "B/s", label: "net ▼ rx / ▲ tx" });
+  drawChart($("net-chart"), series, { unit: "B/s", label: "net ▼ rx / ▲ tx", times: hist.time });
 }
 
 function renderDisk(disks) {
@@ -307,7 +357,7 @@ function renderDisk(disks) {
   Object.keys(hist.diskW).sort().forEach((name, i) => {
     series.push({ data: hist.diskW[name], color: PALETTE[i % PALETTE.length], name });
   });
-  drawChart($("disk-chart"), series, { unit: "B/s", label: "disk writes (usage delta)" });
+  drawChart($("disk-chart"), series, { unit: "B/s", label: "disk writes (usage delta)", times: hist.time });
 }
 
 function renderSensors(temps, fans) {
@@ -326,7 +376,7 @@ function renderSensors(temps, fans) {
     color: colors[i],
     name: s.name,
   }));
-  drawChart($("temp-chart"), series, { unit: "°C", label: "temperatures", autoMin: true });
+  drawChart($("temp-chart"), series, { unit: "°C", label: "temperatures", autoMin: true, times: hist.time });
   $("fan-list").innerHTML = (fans || []).map(s =>
     '<div class="sensor-row"><span>' + esc(s.name) + ' <span class="chip">[' + esc(s.chip) + "]</span></span>"
     + '<span class="val">' + s.value.toFixed(0) + " " + s.unit + "</span></div>"
