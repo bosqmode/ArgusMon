@@ -58,18 +58,21 @@ function drawChart(canvas, series, opts) {
   opts = opts || {};
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth || canvas.parentElement.clientWidth || 300;
-  const h = parseInt(canvas.getAttribute("height"));
-  if (canvas.width !== Math.round(w * dpr)) {
+  const h = canvas.clientHeight || parseInt(canvas.getAttribute("height")) || 90;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-    canvas.style.height = h + "px";
   }
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
+  // reserve a top band for the label text so plotted lines never overlap it
+  const top = opts.label ? 16 : 4;
+  const bottom = h - 2;
+
   ctx.strokeStyle = "#232b3d"; ctx.lineWidth = 1;
   for (let i = 1; i < 4; i++) {
-    const y = (h / 4) * i;
+    const y = top + ((bottom - top) / 4) * i;
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
   }
   let maxV = opts.max || 0;
@@ -85,47 +88,22 @@ function drawChart(canvas, series, opts) {
     ctx.beginPath();
     s.data.forEach((v, i) => {
       const x = (i / (n - 1)) * w;
-      const y = h - (v / maxV) * (h - 4) - 2;
+      const y = bottom - (v / maxV) * (bottom - top);
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
     ctx.setLineDash([]);
     if (s.fill) {
-      ctx.lineTo((s.data.length - 1) / (n - 1) * w, h);
-      ctx.lineTo(0, h);
+      ctx.lineTo((s.data.length - 1) / (n - 1) * w, bottom);
+      ctx.lineTo(0, bottom);
       ctx.closePath();
       ctx.fillStyle = s.fill; ctx.fill();
     }
   }
   if (opts.label) {
     ctx.fillStyle = "#5f6b8c"; ctx.font = "10px monospace";
-    ctx.fillText(opts.label + " (max " + maxV.toFixed(0) + (opts.unit || "") + ")", 6, 12);
+    ctx.fillText(opts.label + " (max " + maxV.toFixed(0) + (opts.unit || "") + ")", 6, 11);
   }
-  if (opts.legend) drawLegend(ctx, w, series);
-}
-
-// drawLegend renders a compact top-right legend for named series.
-function drawLegend(ctx, w, series) {
-  const items = series.filter(s => s.name && s.data.length);
-  if (!items.length) return;
-  ctx.font = "10px monospace";
-  let totalW = 0;
-  const widths = items.map(s => {
-    const tw = ctx.measureText(s.name).width;
-    totalW += tw + 28;
-    return tw;
-  });
-  let x = w - totalW - 4;
-  const y = 10;
-  items.forEach((s, i) => {
-    ctx.strokeStyle = s.color;
-    ctx.setLineDash(s.dash ? [4, 3] : []);
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 14, y); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = s.color;
-    ctx.fillText(s.name, x + 18, y + 3);
-    x += widths[i] + 28;
-  });
 }
 
 function drawGauge(canvas, pct) {
@@ -207,7 +185,14 @@ function renderGPU(gpus) {
     series.push({ data: h.util, color, name: label + " util" });
     series.push({ data: h.mem, color, dash: true, name: label + " vram" });
   });
-  drawChart($("gpu-chart"), series, { max: 100, unit: "%", label: "GPU util / vram %", legend: series.length > 0 });
+  // legend lives in HTML above the chart so it can wrap instead of overlapping
+  $("gpu-legend").innerHTML = series.map(s => {
+    const bg = s.dash
+      ? "repeating-linear-gradient(90deg, " + s.color + " 0 4px, transparent 4px 7px)"
+      : s.color;
+    return '<span class="leg-item"><span class="leg-swatch" style="background:' + bg + '"></span>' + s.name + "</span>";
+  }).join("");
+  drawChart($("gpu-chart"), series, { max: 100, unit: "%", label: "GPU util / vram %" });
 }
 
 const PALETTE = ["#00e8c6", "#f07178", "#ffcc66", "#3daee9", "#c3a6ff", "#8bd64c"];
