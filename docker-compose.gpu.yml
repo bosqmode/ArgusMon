@@ -8,4 +8,4 @@ services:
           devices:
             - driver: nvidia
               count: all
-              capabilities: [gpu]
+              capabilities: [utility]  # monitoring only; nvidia-smi + NVML are enough
