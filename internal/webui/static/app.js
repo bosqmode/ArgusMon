@@ -218,12 +218,11 @@ function renderGPU(gpus) {
       + "<div><span class=\"k\">fan</span> " + fan + "</div>"
       + "<div><span class=\"k\">power</span> " + power + "</div>";
 
-    // solid = util %, dashed = vram %; color per GPU position
+    // solid = util %, dashed = vram %; consistent scheme across all GPU cards
     const h = gpuHist[g.index] || { util: [], mem: [] };
-    const color = PALETTE[i % PALETTE.length];
     const series = [
-      { data: h.util, color, name: "util" },
-      { data: h.mem, color, dash: true, name: "vram" },
+      { data: h.util, color: "#00e8c6", fill: "rgba(0,232,198,0.08)", name: "util" },
+      { data: h.mem, color: "#3daee9", dash: true, name: "vram" },
     ];
     $("gpu-legend-" + g.index).innerHTML = gpuLegendHTML(series);
     drawChart($("gpu-chart-" + g.index), series,
